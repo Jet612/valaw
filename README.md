@@ -1,20 +1,21 @@
 ![Valaw Banner](https://raw.githubusercontent.com/Jet612/valaw/main/assets/banner.png)
 
 [![PyPI Version](https://img.shields.io/pypi/v/valaw?style=for-the-badge)](https://pypi.org/project/valaw/)
-[![GitHub Issues](https://img.shields.io/github/issues/jet612/valaw?style=for-the-badge)](https://github.com/Jet612/valaw/issues)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Jet612/valaw/test.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/Jet612/valaw/actions/workflows/test.yml)
 [![PyPI Downloads](https://img.shields.io/pypi/dm/valaw?style=for-the-badge)](https://pypi.org/project/valaw/)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/valaw?style=for-the-badge)](https://pypi.org/project/valaw/)
+[![GitHub Issues](https://img.shields.io/github/issues/jet612/valaw?style=for-the-badge)](https://github.com/Jet612/valaw/issues)
 
-# valaw — Async Python Wrapper for the VALORANT API
+# valaw: async Python wrapper for Riot's official VALORANT API
 
-**valaw** is a fast, typed, asynchronous Python wrapper for the [Official VALORANT API](https://developer.riotgames.com/) by Riot Games. It supports all official endpoints including match history, leaderboards, content, platform status, and console endpoints.
+**valaw is an async, typed Python wrapper for Riot Games' official [VALORANT API](https://developer.riotgames.com/docs/valorant).** Use it to build VALORANT Discord bots, stats and leaderboard sites, and match-history tools in Python, with typed responses and every official endpoint.
 
 ## Features
 
-- **Async-first** — built on `aiohttp` for non-blocking requests
-- **Typed responses** — returns typed objects instead of raw JSON (opt-out available)
-- **Full endpoint coverage** — PC and console match, ranked, content, account, and status endpoints
-- **Python 3.10–3.14** support
+- **Async-first**: built on `aiohttp`, so it fits naturally in `discord.py` bots, FastAPI, and other async apps
+- **Typed responses**: typed dataclasses with IDE autocomplete instead of raw JSON (raw dicts are still available)
+- **Full official coverage**: account, match history, ranked leaderboards, content, platform status, console (PlayStation and Xbox), and Riot Sign On (RSO) helpers
+- **Python 3.10 to 3.14**, tested in CI on every version
 
 ## Installation
 
@@ -28,33 +29,56 @@ Or with [uv](https://github.com/astral-sh/uv):
 uv add valaw
 ```
 
-## Quick Start
+## Quick start
 
 ```python
-import valaw
 import asyncio
+import valaw
 
 async def main():
-    client = valaw.Client("YOUR_RIOT_API_TOKEN", "americas")
-    try:
+    async with valaw.Client("YOUR_RIOT_API_KEY", "americas") as client:
+        account = await client.GET_getByRiotId("PlayerName", "NA1")
+        print(f"{account.gameName}#{account.tagLine}: {account.puuid}")
+
         content = await client.GET_getContent("na", "en-US")
-        print(content)
-    finally:
-        await client.close()
+        print(f"{len(content.characters)} agents, {len(content.maps)} maps")
 
 asyncio.run(main())
 ```
 
+## Building a VALORANT Discord bot?
+
+[`examples/discord-bot`](https://github.com/Jet612/valaw/tree/main/examples/discord-bot) is a complete bot you can clone. It has slash commands for match summaries, leaderboards, and server status, plus caching, rate-limit handling, and RSO account linking so Riot can approve it. The step-by-step tutorial is at **[Build a VALORANT Discord bot](https://valaw.madebyjet.dev/examples/discord-bot)**.
+
+## Official API or HenrikDev?
+
+valaw wraps **Riot's official API**. Some VALORANT projects use the unofficial [HenrikDev API](https://github.com/Henrik-3/unofficial-valorant-api) instead. The short version:
+
+| | Official API (valaw) | HenrikDev |
+| --- | --- | --- |
+| Run by | Riot Games | A community developer |
+| Access | Riot production key | Free HenrikDev key |
+| Current rank / MMR by Riot ID | No | Yes |
+| Detailed match data (rounds, kills, economy) | Yes, with player opt-in through RSO | Yes |
+| Best for | Public bots and sites built to last | Hobby projects and prototypes |
+
+The full comparison, including how valaw stacks up against pulsefire, RiotWatcher, and raw `aiohttp`, is in **[Choosing a VALORANT API](https://valaw.madebyjet.dev/guides/choosing-an-api)**.
+
+## Getting an API key
+
+You'll need a Riot API key from the [Riot Developer Portal](https://developer.riotgames.com/). Development keys expire every 24 hours and return `403` for most VALORANT endpoints. Real projects need a production key. **[Getting a VALORANT production key](https://valaw.madebyjet.dev/guides/production-key)** covers what Riot asks for, the RSO opt-in requirement, and common reasons applications get rejected.
+
 ## Documentation
 
-Full documentation including all endpoints, parameters, and examples can be found at [valaw.madebyjet.dev](https://valaw.madebyjet.dev/).
+Full documentation, with every endpoint, guides, and examples, is at **[valaw.madebyjet.dev](https://valaw.madebyjet.dev/)**.
 
-## Help & Support
+## Help & support
 
-- Join the [Discord Server](https://discord.gg/mVXpvunBbF) for help and support
-- Open an [issue on GitHub](https://github.com/Jet612/valaw/issues) if you encounter a bug
+- Join the [Discord server](https://discord.gg/mVXpvunBbF) for help and support
+- Open an [issue on GitHub](https://github.com/Jet612/valaw/issues) if you find a bug
+- See the [changelog](https://github.com/Jet612/valaw/blob/main/CHANGELOG.md) for what's new
 
-## Quick Links
+## Quick links
 
 - [Documentation](https://valaw.madebyjet.dev/)
 - [PyPI](https://pypi.org/project/valaw/)
@@ -64,3 +88,5 @@ Full documentation including all endpoints, parameters, and examples can be foun
 ---
 
 Maintained by [Jet612](https://github.com/Jet612). Contributors can be found [here](https://github.com/Jet612/valaw/graphs/contributors).
+
+valaw isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
