@@ -1,0 +1,113 @@
+# valaw
+
+> valaw is an async, typed Python wrapper for Riot Games' official VALORANT API. Use it to build VALORANT Discord bots, stats and leaderboard sites, and match-history tools in Python. Install with `pip install valaw`.
+
+Key facts:
+
+- Wraps Riot's **official** VALORANT API: account-v1, val-content-v1, val-match-v1, val-ranked-v1, val-status-v1, the console match and ranked endpoints, and Riot Sign On (RSO) helpers. It does not wrap the unofficial HenrikDev API.
+- Async (built on aiohttp), Python 3.10 to 3.14. Methods return typed dataclasses by default, or raw dicts with `raw_data=True`.
+- Method names follow `GET_<endpoint>`, for example `GET_getByRiotId`, `GET_getMatchlist`, `GET_getMatch`, `GET_getLeaderboard`, `GET_getContent`, `GET_getPlatformData`.
+- Account endpoints take a cluster (`americas`, `asia`, `europe`, `esports`). Game endpoints take a region (`ap`, `br`, `eu`, `kr`, `latam`, `na`, `esports`).
+- Errors raise `valaw.Exceptions.RiotAPIResponseError` with `status_code` and `status_message`. valaw does not retry 429s automatically.
+- Most VALORANT endpoints need a Riot **production** API key. Development keys expire every 24 hours and return 403 for most VALORANT endpoints, and Riot doesn't offer personal keys for VALORANT.
+- Riot requires players to opt in through RSO before an app shows their match history. Leaderboards and aggregate stats don't need opt-in.
+- Use HenrikDev instead if you need a player's current rank or MMR from just their Riot ID. The official API doesn't provide that.
+
+Quick example:
+
+```python
+import asyncio
+import valaw
+
+async def main():
+    async with valaw.Client("RGAPI-...", "americas") as client:
+        account = await client.GET_getByRiotId("PlayerName", "NA1")
+        shard = await client.GET_getActiveShard(account.puuid)
+        matchlist = await client.GET_getMatchlist(account.puuid, shard.activeShard)
+        match = await client.GET_getMatch(matchlist.history[0].matchId, shard.activeShard)
+        print(match.matchInfo.mapId, len(match.players))
+
+asyncio.run(main())
+```
+
+Links: [Source](https://github.com/Jet612/valaw) · [PyPI](https://pypi.org/project/valaw/) · [Discord bot example](https://github.com/Jet612/valaw/tree/main/examples/discord-bot) · [Changelog](https://github.com/Jet612/valaw/blob/main/CHANGELOG.md) · [Discord](https://discord.gg/mVXpvunBbF)
+
+## Get Started
+
+- [Introduction](https://valaw.madebyjet.dev/introduction.md): Fast, typed, async Python wrapper for the official VALORANT API
+- [Choosing a VALORANT API](https://valaw.madebyjet.dev/guides/choosing-an-api.md): Official Riot VALORANT API vs. the unofficial HenrikDev API, and how valaw compares to pulsefire, RiotWatcher, and raw aiohttp for Python Discord bots and stats sites.
+- [Installation](https://valaw.madebyjet.dev/installation.md): Install Valaw using pip or uv
+- [Quickstart](https://valaw.madebyjet.dev/quickstart.md): Get up and running with Valaw
+- [Glossary](https://valaw.madebyjet.dev/glossary.md): Definitions for common terms used throughout the valaw documentation
+
+## Guides
+
+- [Getting a VALORANT production key](https://valaw.madebyjet.dev/guides/production-key.md): How to get a Riot Games production API key for VALORANT: key types, what to submit, RSO opt-in, the policies that get apps rejected, and a checklist for Discord bots and websites.
+- [Authentication](https://valaw.madebyjet.dev/guides/authentication.md): Learn how to authenticate with the Riot Games API using Valaw
+- [Error handling](https://valaw.madebyjet.dev/guides/error-handling.md): Handle exceptions raised by Valaw
+- [Rate limits](https://valaw.madebyjet.dev/guides/rate-limits.md): Understand and manage Riot API rate limits
+- [Raw data mode](https://valaw.madebyjet.dev/guides/raw-data.md): Return raw JSON dicts instead of typed objects
+
+## Examples
+
+- [Build a VALORANT Discord bot](https://valaw.madebyjet.dev/examples/discord-bot.md): Build a VALORANT Discord bot in Python with valaw and discord.py: slash commands for match history, ranked leaderboards, and server status, with RSO account linking, caching, and rate-limit handling.
+- [Match history](https://valaw.madebyjet.dev/examples/match-history.md): Retrieve and display a player's match history
+- [Leaderboard](https://valaw.madebyjet.dev/examples/leaderboard.md): Fetch and display competitive leaderboard rankings
+- [Player stats](https://valaw.madebyjet.dev/examples/player-stats.md): Calculate and analyze player statistics from match data
+- [Console support](https://valaw.madebyjet.dev/examples/console-support.md): Access VALORANT console data for PlayStation and Xbox platforms
+
+## Client
+
+- [Client](https://valaw.madebyjet.dev/api-reference/client.md): The main client used to interact with the VALORANT API.
+
+## Account Endpoints
+
+- [Get Account by PUUID](https://valaw.madebyjet.dev/api-reference/account/get-by-puuid.md): Retrieve account information using a player's PUUID
+- [Get Account by Riot ID](https://valaw.madebyjet.dev/api-reference/account/get-by-riot-id.md): Retrieve account information using a player's Riot ID (gameName#tagLine)
+- [Get Account by Access Token](https://valaw.madebyjet.dev/api-reference/account/get-by-access-token.md): Retrieve account information for the authenticated user using an RSO access token
+- [Get Active Shard](https://valaw.madebyjet.dev/api-reference/account/get-active-shard.md): Retrieve the active game shard for a player
+
+## Content Endpoints
+
+- [Get Content](https://valaw.madebyjet.dev/api-reference/content/get-content.md): Get VALORANT game content, optionally filtered by locale
+
+## Match Endpoints
+
+- [Get Match](https://valaw.madebyjet.dev/api-reference/match/get-match.md): Get full match details by match ID
+- [Get Matchlist](https://valaw.madebyjet.dev/api-reference/match/get-matchlist.md): Get match history for a player by PUUID
+- [Get Recent Matches](https://valaw.madebyjet.dev/api-reference/match/get-recent.md): Get recently completed match IDs for a queue
+
+## Ranked Endpoints
+
+- [Get Leaderboard](https://valaw.madebyjet.dev/api-reference/ranked/get-leaderboard.md): Get the competitive leaderboard for an act
+
+## Console Endpoints
+
+- [Get Console Match](https://valaw.madebyjet.dev/api-reference/console/get-console-match.md): Get full console match details by match ID
+- [Get Console Matchlist](https://valaw.madebyjet.dev/api-reference/console/get-console-matchlist.md): Get match history for a console player by PUUID
+- [Get Console Recent Matches](https://valaw.madebyjet.dev/api-reference/console/get-console-recent.md): Get recently completed console match IDs for a queue
+- [Get Console Leaderboard](https://valaw.madebyjet.dev/api-reference/console/get-console-leaderboard.md): Get the console competitive leaderboard for an act
+
+## Status Endpoints
+
+- [Get Platform Data](https://valaw.madebyjet.dev/api-reference/status/get-platform-data.md): Get VALORANT platform status for a region
+
+## RSO
+
+- [Create RSO Link](https://valaw.madebyjet.dev/api-reference/rso/create-rso-link.md): Construct a Riot Sign-On (RSO) OAuth authorization URL
+
+## Data Objects
+
+- [Account Objects](https://valaw.madebyjet.dev/api-reference/objects/account-objects.md): Data objects returned by account-related methods
+- [Match Objects](https://valaw.madebyjet.dev/api-reference/objects/match-objects.md): Data objects returned by match-related methods
+- [Ranked Objects](https://valaw.madebyjet.dev/api-reference/objects/ranked-objects.md): Data objects returned by ranked and leaderboard methods
+- [Content Objects](https://valaw.madebyjet.dev/api-reference/objects/content-objects.md): Data objects returned by the content method
+- [Status Objects](https://valaw.madebyjet.dev/api-reference/objects/status-objects.md): Data objects returned by the platform status method
+
+## Exceptions
+
+- [Exceptions](https://valaw.madebyjet.dev/api-reference/exceptions.md): Exceptions raised by the valaw client.
+
+## OpenAPI Specs
+
+- [openapi](https://valaw.madebyjet.dev/api-reference/openapi.json)

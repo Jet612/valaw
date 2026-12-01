@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "examples/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test.yml"
@@ -13,6 +14,7 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "examples/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test.yml"
@@ -48,13 +50,16 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Lint
-        run: uv run --frozen ruff check src tests
+        run: uv run --frozen ruff check src tests examples
 
       - name: Check formatting
-        run: uv run --frozen ruff format --check src tests
+        run: uv run --frozen ruff format --check src tests examples
 
       - name: Run unit tests
         run: uv run --frozen python -m unittest discover -s tests -p "test_*.py"
+
+      - name: Run Discord bot example tests
+        run: uv run --frozen python -m unittest discover -s examples/discord-bot -p "test_*.py"
 
       - name: Run Riot API integration tests
         if: matrix.python-version == '3.14' && env.RIOT_API_TOKEN != ''

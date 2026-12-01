@@ -1,0 +1,5 @@
+.env
+links.json
+links.tmp
+.venv/
+__pycache__/

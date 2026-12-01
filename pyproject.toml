@@ -5,23 +5,41 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "valaw"
 version = "0.1.13"
-description = "Async Python wrapper for the Official VALORANT API (Riot Games). Fast, typed, and easy to use."
+description = "Async, typed Python wrapper for Riot Games' official VALORANT API. Build Discord bots, stats sites, and tools with match history, leaderboards, and content data."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Jet612" }]
-keywords = ["valorant", "riot-games", "api-wrapper", "python-valorant", "async", "gaming"]
+keywords = [
+    "valorant",
+    "valorant-api",
+    "riot-games",
+    "riot-api",
+    "riot-games-api",
+    "api-wrapper",
+    "async",
+    "asyncio",
+    "aiohttp",
+    "discord-bot",
+    "esports",
+    "gaming",
+]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "Operating System :: OS Independent",
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Developers",
-    "Topic :: Software Development",
+    "Topic :: Games/Entertainment",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
     "aiohttp>=3.14.5,<4",
@@ -29,10 +47,12 @@ dependencies = [
 ]
 
 [project.urls]
-Source = "https://github.com/Jet612/valaw"
+Homepage = "https://valaw.madebyjet.dev"
 Documentation = "https://valaw.madebyjet.dev"
+Source = "https://github.com/Jet612/valaw"
+Changelog = "https://github.com/Jet612/valaw/blob/main/CHANGELOG.md"
 "Issue Tracker" = "https://github.com/Jet612/valaw/issues"
-"Chat/Support" = "https://discord.gg/mVXpvunBbF"
+Discord = "https://discord.gg/mVXpvunBbF"
 
 [project.optional-dependencies]
 dev = [

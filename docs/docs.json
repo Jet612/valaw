@@ -1,6 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "name": "Valaw",
+  "description": "valaw is an async, typed Python wrapper for Riot Games' official VALORANT API, used to build VALORANT Discord bots, stats sites, and tools.",
   "theme": "palm",
   "colors": {
     "primary": "#f0dc6d",
@@ -32,6 +33,7 @@
             "group": "Get Started",
             "pages": [
               "introduction",
+              "guides/choosing-an-api",
               "installation",
               "quickstart",
               "glossary"
@@ -40,6 +42,7 @@
           {
             "group": "Guides",
             "pages": [
+              "guides/production-key",
               "guides/authentication",
               "guides/error-handling",
               "guides/rate-limits",
@@ -49,6 +52,7 @@
           {
             "group": "Examples",
             "pages": [
+              "examples/discord-bot",
               "examples/match-history",
               "examples/leaderboard",
               "examples/player-stats",
