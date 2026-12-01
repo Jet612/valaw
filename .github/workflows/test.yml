@@ -58,6 +58,9 @@ jobs:
       - name: Run unit tests
         run: uv run --frozen python -m unittest discover -s tests -p "test_*.py"
 
+      - name: Run Discord bot example tests
+        run: uv run --frozen python -m unittest discover -s examples/discord-bot -p "test_*.py"
+
       - name: Run Riot API integration tests
         if: matrix.python-version == '3.14' && env.RIOT_API_TOKEN != ''
         continue-on-error: true

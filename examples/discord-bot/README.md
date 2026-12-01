@@ -18,7 +18,9 @@ What's included:
 - **Slash commands** with discord.py's app commands
 - **Caching** with per-endpoint TTLs, so the bot stays fast and under rate limits
 - **Rate-limit handling**: a concurrency cap plus retries with backoff on `429`
-- **RSO account linking**: Riot requires player opt-in before you show their match history
+- **RSO account linking**: Riot requires player opt-in before you show their match history.
+  After signing in, the player confirms which Discord account to link, and `/unlink` also cancels
+  unfinished sign-ins
 - **One error handler** that turns Riot status codes into messages users can act on
 
 The full walkthrough is at
@@ -62,6 +64,7 @@ at the exact redirect URI you registered.
 | `bot.py` | Discord client, slash commands, error handler |
 | `riot.py` | Riot API access through valaw: caching, concurrency limit, 429 retries |
 | `rso.py` | "Sign in with Riot" flow and linked-account storage (`links.json`) |
+| `test_example.py` | Offline tests for `riot.py` and `rso.py` (`python -m unittest test_example`) |
 
 ## Before you launch
 

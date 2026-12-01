@@ -38,11 +38,12 @@ The finished code is in [`examples/discord-bot`](https://github.com/Jet612/valaw
     cd valaw/examples/discord-bot
     ```
 
-    Three Python files, each with one job:
+    The Python files, each with one job:
 
     - `riot.py`: Riot API access with caching, concurrency limits, and 429 retries
     - `rso.py`: the "Sign in with Riot" flow and linked-account storage
     - `bot.py`: Discord slash commands
+    - `test_example.py`: offline tests for the Riot and RSO logic
   </Step>
 
   <Step title="Install dependencies">
@@ -116,11 +117,15 @@ Slash commands don't need the privileged message content intent, so `Intents.def
 `/link` sends the user a one-time "Sign in with Riot" button. valaw's [`create_RSO_link`](/api-reference/rso/create-rso-link) builds the URL. The random `state` value ties the sign-in to the Discord user and protects against CSRF:
 
 ```python rso.py
-def login_url(self, discord_id: int) -> str:
-    now = time.monotonic()
-    self._pending = {s: v for s, v in self._pending.items() if v[1] > now}
+def login_url(self, discord_id: int, discord_name: str) -> str:
+    self._drop_expired()
     state = secrets.token_urlsafe(24)
-    self._pending[state] = (discord_id, now + STATE_TTL)
+    self._sign_ins[state] = PendingLink(
+        discord_id=discord_id,
+        discord_name=discord_name,
+        generation=self._generation[discord_id],
+        expires_at=time.monotonic() + STATE_TTL,
+    )
     return self.riot.client.create_RSO_link(
         redirect_uri=self.redirect_uri,
         client_id=self.client_id,
@@ -134,20 +139,30 @@ After the player signs in, Riot redirects them to your callback URL. A small `ai
 
 ```python rso.py
 async def callback(self, request: web.Request) -> web.Response:
-    pending = self._pending.pop(request.query.get("state", ""), None)
+    pending = self._sign_ins.pop(request.query.get("state", ""), None)
     code = request.query.get("code")
-    if pending is None or pending[1] < time.monotonic() or not code:
+    if not self._is_live(pending) or not code:
         return page("Link expired", "This sign-in link expired. Run /link again.", 400)
 
-    discord_id, _ = pending
     # Error handling omitted here; see rso.py
     access_token = await self.exchange_code(code)
     account = await self.riot.client.GET_getByAccessToken(f"Bearer {access_token}")
 
-    linked = LinkedAccount(account.puuid, account.gameName or "", account.tagLine or "")
-    self.links.set(discord_id, linked)
-    return page("Account linked", f"Linked {linked.riot_id}. You can close this tab.")
+    if not self._is_live(pending):  # the user ran /unlink while we waited on Riot
+        return page("Link cancelled", "This sign-in was cancelled. Run /link again.", 400)
+
+    pending.account = LinkedAccount(account.puuid, account.gameName or "", account.tagLine or "")
+    token = secrets.token_urlsafe(24)
+    self._confirms[token] = pending
+    return confirm_page(self.confirm_path, token, pending)
 ```
+
+The callback doesn't save anything yet. It shows a confirmation page: "Link Riot account **Name#TAG** to Discord user **@alice**?" The link is saved only when the person who signed in clicks **Link my account**. Without this step, someone could forward their `/link` URL to a friend, and the friend's Riot sign-in would silently attach to the sender's Discord account. The page shows the Discord **username**, not the display name, because anyone can copy a display name.
+
+Two more details keep linking safe:
+
+- **`/unlink` cancels unfinished sign-ins.** `revoke()` bumps a per-user counter, and the callback and confirmation both check it after waiting on Riot. A sign-in that was in progress can't re-link an account the user just removed.
+- **Failed sign-ins are logged** with the cause, but never the authorization code or access token. The player sees a generic error page.
 
 Links are saved to `links.json`. That's fine for one bot process. Move to SQLite or Postgres when you outgrow it.
 

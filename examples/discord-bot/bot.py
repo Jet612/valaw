@@ -116,10 +116,11 @@ async def link(interaction: discord.Interaction) -> None:
     if bot.rso is None:
         raise UserFacingError("Account linking isn't set up on this bot yet.")
 
+    # The unique username (not the display name, which anyone can copy) is shown on the
+    # confirmation page so whoever signs in can see which Discord account they're linking.
+    url = bot.rso.login_url(interaction.user.id, interaction.user.name)
     view = discord.ui.View()
-    view.add_item(
-        discord.ui.Button(label="Sign in with Riot", url=bot.rso.login_url(interaction.user.id))
-    )
+    view.add_item(discord.ui.Button(label="Sign in with Riot", url=url))
     await interaction.response.send_message(
         "Sign in with your Riot account to let this bot show your match history. "
         "The link works once and expires in 10 minutes. Use /unlink to remove it any time.",
@@ -130,7 +131,10 @@ async def link(interaction: discord.Interaction) -> None:
 
 @app_commands.command(description="Unlink your Riot account from this bot")
 async def unlink(interaction: discord.Interaction) -> None:
-    removed = bot_of(interaction).links.remove(interaction.user.id)
+    bot = bot_of(interaction)
+    if bot.rso:
+        bot.rso.revoke(interaction.user.id)  # so an unfinished sign-in can't relink later
+    removed = bot.links.remove(interaction.user.id)
     message = "Your Riot account is unlinked." if removed else "You don't have a linked account."
     await interaction.response.send_message(message, ephemeral=True)
 
