@@ -12,7 +12,7 @@ mode: custom
           Build with the VALORANT API
         </h1>
         <p className="text-lg sm:text-xl dark:text-gray-400 text-gray-600 max-w-2xl">
-          Valaw is an async Python wrapper for the Official VALORANT API by Riot Games. Get typed responses, full endpoint coverage, and a developer-friendly interface.
+          Valaw is an async Python wrapper for the Official VALORANT API by Riot Games. Build Discord bots, stats sites, and tools with typed responses and full endpoint coverage.
         </p>
         <div className="flex flex-wrap gap-4">
           <a 
@@ -93,7 +93,7 @@ asyncio.run(main())
       Create a free developer account at [developer.riotgames.com](https://developer.riotgames.com/) and generate your API key. Keep it secure and never commit it to version control.
 
       <Note>
-        Development API keys expire after 24 hours. For production use, apply for a production key through the Riot Developer Portal.
+        Development API keys expire after 24 hours and can't call most VALORANT endpoints. See [Getting a production key](/guides/production-key).
       </Note>
     </Step>
 
@@ -186,6 +186,20 @@ asyncio.run(main())
       href="/guides/error-handling"
     >
       Handle API errors and response codes gracefully
+    </Card>
+    <Card
+      title="Build a Discord bot"
+      icon="discord"
+      href="/examples/discord-bot"
+    >
+      A complete VALORANT bot with slash commands, caching, and RSO
+    </Card>
+    <Card
+      title="Get a production key"
+      icon="key"
+      href="/guides/production-key"
+    >
+      What Riot asks for, and how to get approved
     </Card>
     <Card
       title="Examples"

@@ -1,0 +1,121 @@
+---
+title: "Getting a VALORANT production key"
+sidebarTitle: "Getting a production key"
+description: "How to get a Riot Games production API key for VALORANT: key types, what to submit, RSO opt-in, the policies that get apps rejected, and a checklist for Discord bots and websites."
+keywords: ["valorant production key", "riot api production key", "valorant api key", "riot developer portal valorant", "valorant rso", "valorant api 403"]
+---
+
+Most of the VALORANT API needs a **production key**. This guide covers what Riot asks for and how to get approved, especially if you're building a Discord bot or a small website.
+
+<Note>
+  valaw isn't affiliated with Riot Games. Riot can change these rules at any time, and its own docs are the source of truth: the [developer portal docs](https://developer.riotgames.com/docs/portal), the [VALORANT docs](https://developer.riotgames.com/docs/valorant), and the [FAQ](https://developer.riotgames.com/docs/faqs). Last checked December 2026.
+</Note>
+
+## Riot API key types
+
+| Key | Who gets it | Expires | VALORANT access |
+| --- | --- | --- | --- |
+| **Development** | Everyone, automatically, when you sign in to the [developer portal](https://developer.riotgames.com/) | Every 24 hours | Very limited. Expect `403 Forbidden` from most VALORANT endpoints |
+| **Personal** | Apps for yourself or a small private group | N/A | **Not offered for VALORANT**: Riot won't approve personal key applications that request it |
+| **Production** | Public products that Riot has reviewed | Doesn't expire | Full access. Limits start at 500 requests / 10 seconds and 30,000 requests / 10 minutes, per region |
+
+So for VALORANT, the realistic path is: build with a development key, then apply for a production key. Each production key belongs to one product.
+
+<Tip>
+  Getting `403 Forbidden` from `GET_getMatchlist`, `GET_getMatch`, or `GET_getLeaderboard`? That almost always means you're on a development key, not that valaw is broken.
+</Tip>
+
+## The VALORANT rules to design around
+
+Riot reviews every VALORANT product against its [VALORANT policies](https://developer.riotgames.com/docs/valorant). Design around them **before** you apply.
+
+### Players must opt in with Riot Sign On (RSO)
+
+All VALORANT apps must ask players to opt in, verified through **RSO**, Riot's OAuth sign-in. In practice:
+
+- **You can't show match history for a player who hasn't signed in with Riot.** A `/stats PlayerName#TAG` command that looks up anyone won't be approved.
+- **Aggregate stats and official leaderboards don't need opt-in.**
+- **RSO is only available with a production key.** Newly approved production apps get an invitation to apply for RSO.
+
+valaw helps with both halves of the flow: [`create_RSO_link`](/api-reference/rso/create-rso-link) builds the sign-in URL, and [`GET_getByAccessToken`](/api-reference/account/get-by-access-token) returns the signed-in player's account. The [Discord bot example](/examples/discord-bot) implements the complete flow.
+
+### Things Riot won't approve
+
+- **MMR or ELO calculators**, or anything that acts as an alternative to the ranked ladder.
+- **Identifying or analyzing players who deliberately hid their identity.** Keep anonymous leaderboard entries anonymous.
+- **Products without a free tier.** You can charge for extras, but players must be able to use the core product for free.
+- **Scouting tools, store trackers, real-time in-game overlays, and personal-use-only apps.**
+
+### Show Riot's legal notice
+
+Every product must show this notice where players can easily see it, such as your website footer or your bot's `/about` command:
+
+> [Your Product Name] isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+See Riot's [general policies](https://developer.riotgames.com/policies/general) for the full requirements.
+
+## How to apply
+
+<Steps>
+  <Step title="Build something reviewable">
+    Riot wants to see your product working, or at least the user flow. A production application typically needs a working prototype. For VALORANT specifically, a link to a working site, mockup, prototype, or rendering that shows the user flow is acceptable.
+
+    This breaks the chicken-and-egg problem: you can't fetch real match data with a development key, so **mockups are expected**. Video demos, screenshots, and Figma files all work. A GitHub repository on its own does not.
+  </Step>
+
+  <Step title="Put up a website">
+    Riot verifies your product's website by asking you to host a text string at your URL. A Discord bot needs one too: a simple landing page works. Free hosting like GitHub Pages is fine.
+
+    Put these on the page:
+
+    - What the product does and who it's for
+    - Screenshots or mockups of the user flow, including the "Sign in with Riot" step
+    - Riot's legal notice
+    - What data you store and how players delete it (recommended)
+  </Step>
+
+  <Step title="Register your product">
+    Sign in to the [developer portal](https://developer.riotgames.com/), read the policies, and click **Register Product**. Fill out the form. Be specific about:
+
+    - Which endpoints you'll call and why
+    - How players opt in with RSO before you show their match data
+    - What players get for free
+    - Links to your site, mockups, or demo video
+  </Step>
+
+  <Step title="Verify and wait for review">
+    Complete the website verification, then wait for Riot's Developer Relations team. Reviews are typically weekly but can take up to three weeks. Riot sends decisions and questions as messages in the portal, so check it regularly.
+  </Step>
+
+  <Step title="Apply for RSO">
+    Once your production key is approved, watch for the invitation to apply for RSO. When you get your RSO client ID and secret, wire up the sign-in flow. The [Discord bot example](/examples/discord-bot) shows how.
+  </Step>
+</Steps>
+
+## Why applications get rejected
+
+Riot doesn't publish a formal list, but its [application process](https://developer.riotgames.com/application-process.html) page says what it evaluates. Common reasons:
+
+- **Breaking a policy**: no RSO opt-in, MMR estimates, de-anonymizing hidden players, or no free tier.
+- **No clear benefit to players.** Explain why players would want your product.
+- **It tries to "solve" the game**, for example by telling players exactly what to do to win.
+- **An incomplete or placeholder website.**
+
+If you're rejected, read Riot's message, fix the specific issue, and reapply.
+
+## Checklist for Discord bots
+
+- [ ] Match history only for users who linked their account with RSO
+- [ ] `/unlink` (or similar) so users can remove their data
+- [ ] Anonymous leaderboard players stay anonymous
+- [ ] No MMR, ELO, or hidden-rank estimates
+- [ ] Free to use
+- [ ] Legal notice in an `/about` command and on the landing page
+- [ ] Landing page with screenshots or mockups of every command
+- [ ] Caching and rate-limit handling, so a popular bot doesn't burn through your limits (see [Rate limits](/guides/rate-limits))
+
+## Get help
+
+- **Riot's Third Party Developer Community** on Discord: [discord.gg/riotgamesdevrel](https://discord.gg/riotgamesdevrel). This is the best place to ask about policies and application status.
+- **valaw's Discord** for help using valaw: [discord.gg/mVXpvunBbF](https://discord.gg/mVXpvunBbF)
+- [Choosing a VALORANT API](/guides/choosing-an-api), if you're still deciding whether the official API is right for you
