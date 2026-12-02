@@ -17,19 +17,6 @@ def fail(msg):
     failures.append(msg)
 
 
-async def request(fn):
-    """Call fn(), retrying once on 429 after a 1s delay."""
-    for attempt in range(2):
-        try:
-            return await fn()
-        except valaw.Exceptions.RiotAPIResponseError as e:
-            if e.status_code == 429 and attempt == 0:
-                print("Rate limited, retrying in 10s...")
-                await asyncio.sleep(10)
-            else:
-                raise
-
-
 async def main():
     if RIOT_API_TOKEN is None:
         raise ValueError("RIOT_API_TOKEN environment variable is not set.")
@@ -38,7 +25,7 @@ async def main():
     try:
         # Get recent matches
         try:
-            recent_matches = await request(lambda: client.GET_getRecent("competitive", "na"))
+            recent_matches = await client.GET_getRecent("competitive", "na")
         except Exception as e:
             fail(f"GET_getRecent: {e}")
             return
@@ -50,7 +37,7 @@ async def main():
 
         # Get the first match
         try:
-            match = await request(lambda: client.GET_getMatch(match_ids[0], "na"))
+            match = await client.GET_getMatch(match_ids[0], "na")
         except Exception as e:
             fail(f"GET_getMatch: {e}")
             return
@@ -67,53 +54,71 @@ async def main():
         # Run independent calls concurrently
         async def safe_get_by_puuid():
             try:
-                return await request(lambda: client.GET_getByPuuid(player_puuid, "americas"))
+                return await client.GET_getByPuuid(player_puuid, "americas")
             except Exception as e:
                 fail(f"GET_getByPuuid: {e}")
                 return None
 
         async def safe_get_matchlist():
             try:
-                await request(lambda: client.GET_getMatchlist(player_puuid, "na"))
+                await client.GET_getMatchlist(player_puuid, "na")
             except Exception as e:
                 fail(f"GET_getMatchlist: {e}")
 
         async def safe_get_content():
             try:
-                return await request(lambda: client.GET_getContent("na", "en-us"))
+                return await client.GET_getContent("na", "en-us")
             except Exception as e:
                 fail(f"GET_getContent: {e}")
                 return None
 
+        async def safe_get_content_all_locales():
+            # Without a locale, every item has names in every language (localizedNames).
+            try:
+                all_content = await client.GET_getContent("na")
+                if not all_content.characters[0].localizedNames:
+                    fail("GET_getContent (all locales): localizedNames missing")
+            except Exception as e:
+                fail(f"GET_getContent (all locales): {e}")
+
         async def safe_get_platform_data():
             try:
-                await request(lambda: client.GET_getPlatformData("na"))
+                await client.GET_getPlatformData("na")
             except Exception as e:
                 fail(f"GET_getPlatformData: {e}")
 
-        account_by_puuid, _, content, _ = await asyncio.gather(
+        account_by_puuid, _, content, _, _ = await asyncio.gather(
             safe_get_by_puuid(),
             safe_get_matchlist(),
             safe_get_content(),
+            safe_get_content_all_locales(),
             safe_get_platform_data(),
         )
 
         # Resolve active act from content (used by both PC and console leaderboards)
         active_act = None
         if content is not None:
-            acts = getattr(content, "acts", None)
-            if acts:
-                for act in acts:
-                    if (
-                        hasattr(act, "isActive")
-                        and act.isActive
-                        and hasattr(act, "type")
-                        and act.type == "act"
-                    ):
-                        active_act = act
-                        break
-            else:
-                fail("GET_getContent: no acts returned")
+            active_act = content.active_act
+            if active_act is None:
+                fail("ContentDto.active_act: no active act")
+
+            # The match's map and agents should all be in the content.
+            if content.get_map(match.matchInfo.mapId) is None:
+                fail(f"ContentDto.get_map: {match.matchInfo.mapId} not found")
+            for player in players:
+                if content.get_agent(player.characterId) is None:
+                    fail(f"ContentDto.get_agent: {player.characterId} not found")
+
+        # player_summary is None for players whose stats Riot left out, so skip those.
+        # Check the rest together: one player can legitimately do no damage (for example in
+        # a match that ended early), but if there were kills, someone dealt damage.
+        summaries = [s for p in players if (s := match.player_summary(p.puuid)) is not None]
+        if not summaries:
+            fail("MatchDto.player_summary: no player in the match had stats")
+        elif any(s.rounds_played == 0 for s in summaries):
+            fail(f"MatchDto.player_summary: summary with no rounds in {summaries}")
+        elif sum(s.kills for s in summaries) and not sum(s.shots_hit for s in summaries):
+            fail("MatchDto.player_summary: kills but no damage recorded")
 
         # Run calls that depend on phase 3 results concurrently
         followup_tasks = []
@@ -124,7 +129,8 @@ async def main():
                 try:
                     game_name = getattr(account_by_puuid, "gameName", None) or ""
                     tag_line = getattr(account_by_puuid, "tagLine", None) or ""
-                    await request(lambda: client.GET_getByRiotId(game_name, tag_line, "americas"))
+                    # One "Name#TAG" string, the way users type it.
+                    await client.GET_getByRiotId(f"{game_name}#{tag_line}", cluster="americas")
                 except Exception as e:
                     fail(f"GET_getByRiotId: {e}")
 
@@ -134,7 +140,7 @@ async def main():
                     if puuid is None:
                         fail("GET_getActiveShard: account puuid not found")
                         return
-                    await request(lambda: client.GET_getActiveShard(puuid, "americas"))
+                    await client.GET_getActiveShard(puuid, "americas")
                 except Exception as e:
                     fail(f"GET_getActiveShard: {e}")
 
@@ -145,19 +151,29 @@ async def main():
 
             async def safe_get_leaderboard():
                 try:
-                    await request(lambda: client.GET_getLeaderboard(act_id, "na"))
+                    await client.GET_getLeaderboard(act_id, "na")
                 except Exception as e:
                     fail(f"GET_getLeaderboard: {e}")
 
-            followup_tasks.append(safe_get_leaderboard())
+            async def safe_iter_leaderboard():
+                # 250 players takes two pages, so this checks the paging.
+                try:
+                    ranks = [
+                        p.leaderboardRank
+                        async for p in client.iter_leaderboard(act_id, "na", limit=250)
+                    ]
+                    if ranks != list(range(1, 251)):
+                        fail(f"iter_leaderboard: unexpected ranks {ranks[:3]}...{ranks[-3:]}")
+                except Exception as e:
+                    fail(f"iter_leaderboard: {e}")
+
+            followup_tasks.extend([safe_get_leaderboard(), safe_iter_leaderboard()])
         else:
             fail("GET_getLeaderboard: no active act found")
 
         async def run_console_chain():
             try:
-                console_recent = await request(
-                    lambda: client.GET_getConsoleRecent("console_competitive", "na")
-                )
+                console_recent = await client.GET_getConsoleRecent("console_competitive", "na")
             except Exception as e:
                 fail(f"GET_getConsoleRecent: {e}")
                 return
@@ -168,9 +184,7 @@ async def main():
                 return
 
             try:
-                console_match = await request(
-                    lambda: client.GET_getConsoleMatch(console_match_ids[0], "na")
-                )
+                console_match = await client.GET_getConsoleMatch(console_match_ids[0], "na")
             except Exception as e:
                 fail(f"GET_getConsoleMatch: {e}")
                 return
@@ -188,11 +202,7 @@ async def main():
 
             async def safe_get_console_matchlist():
                 try:
-                    await request(
-                        lambda: client.GET_getConsoleMatchlist(
-                            console_player_puuid, "na", "playstation"
-                        )
-                    )
+                    await client.GET_getConsoleMatchlist(console_player_puuid, "na", "playstation")
                 except Exception as e:
                     fail(f"GET_getConsoleMatchlist: {e}")
 
@@ -203,11 +213,7 @@ async def main():
 
                 async def safe_get_console_leaderboard():
                     try:
-                        await request(
-                            lambda: client.GET_getConsoleLeaderboard(
-                                console_act_id, "na", "playstation"
-                            )
-                        )
+                        await client.GET_getConsoleLeaderboard(console_act_id, "na", "playstation")
                     except Exception as e:
                         fail(f"GET_getConsoleLeaderboard: {e}")
 

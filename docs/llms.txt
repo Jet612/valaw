@@ -8,7 +8,9 @@ Key facts:
 - Async (built on aiohttp), Python 3.10 to 3.14. Methods return typed dataclasses by default, or raw dicts with `raw_data=True`.
 - Method names follow `GET_<endpoint>`, for example `GET_getByRiotId`, `GET_getMatchlist`, `GET_getMatch`, `GET_getLeaderboard`, `GET_getContent`, `GET_getPlatformData`.
 - Account endpoints take a cluster (`americas`, `asia`, `europe`, `esports`). Game endpoints take a region (`ap`, `br`, `eu`, `kr`, `latam`, `na`, `esports`).
-- Errors raise `valaw.Exceptions.RiotAPIResponseError` with `status_code` and `status_message`. valaw does not retry 429s automatically.
+- Errors raise `valaw.Exceptions.RiotAPIResponseError` with `status_code`, `status_message`, `headers` and `retry_after`.
+- Rate limiting is built in and on by default: the client reads Riot's rate limit headers, waits before going over the application and method limits, and retries 429s (honoring `Retry-After`) up to `max_retries=3` times. Turn it off with `Client(..., rate_limit=False)`.
+- Helpers: `match.player_summary(puuid)` (K/D/A, ACS, ADR, HS%, first kills), `match.get_player(puuid)`, `content.get_agent(id)`, `content.get_map(match.matchInfo.mapId)`, `content.active_act`, `valaw.tier_name(tier)` / `player.tier_name`, `client.iter_leaderboard(actId, region, limit=...)`, and `GET_getByRiotId("Name#TAG")`. valaw-computed fields use snake_case; Riot's fields keep camelCase.
 - Most VALORANT endpoints need a Riot **production** API key. Development keys expire every 24 hours and return 403 for most VALORANT endpoints, and Riot doesn't offer personal keys for VALORANT.
 - Riot requires players to opt in through RSO before an app shows their match history. Leaderboards and aggregate stats don't need opt-in.
 - Use HenrikDev instead if you need a player's current rank or MMR from just their Riot ID. The official API doesn't provide that.

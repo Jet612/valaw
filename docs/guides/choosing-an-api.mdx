@@ -51,7 +51,7 @@ HenrikDev has its own rules: it requires user consent, and it bans large analyti
 
 | Library | Games | Style | Built-in rate limiting / caching | VALORANT coverage |
 | --- | --- | --- | --- | --- |
-| **valaw** | VALORANT only | async (`aiohttp`), typed dataclasses | No: you control retries (see [Rate limits](/guides/rate-limits)) | Account, content, match, ranked, status, console, RSO link helper |
+| **valaw** | VALORANT only | async (`aiohttp`), typed dataclasses | Rate limiting built in (see [Rate limits](/guides/rate-limits)); caching is up to you | Account, content, match, ranked, status, console, RSO link helper |
 | [pulsefire](https://github.com/ianhco/pulsefire) | All Riot games | async, typed | Yes, via middleware | Content, match, ranked, status |
 | [RiotWatcher](https://github.com/pseudonym117/Riot-Watcher) | Mostly League of Legends | sync (`requests`) | Yes, a basic rate limiter | Content and match |
 | Raw `aiohttp` / `httpx` | Any | Whatever you write | Whatever you write | Whatever you write |
@@ -68,7 +68,7 @@ HenrikDev has its own rules: it requires user consent, and it bans large analyti
 ### Pick something else if
 
 - **You also need League of Legends or TFT data:** use pulsefire, so one library covers every game.
-- **You want rate limiting and caching handled for you:** pulsefire has both as middleware. With valaw you add your own, as the [Discord bot example](/examples/discord-bot) does.
+- **You want caching handled for you:** pulsefire has caching middleware. valaw handles rate limits, but caching is up to you, as the [Discord bot example](/examples/discord-bot) shows.
 - **Your code is synchronous:** RiotWatcher is sync, though its VALORANT support is limited to content and match.
 - **You only call one or two endpoints:** raw `aiohttp` with `X-Riot-Token` is fine. You'll write the URL routing, error handling, and response parsing yourself.
 

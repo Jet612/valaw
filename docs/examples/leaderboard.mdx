@@ -37,38 +37,24 @@ asyncio.run(main())
 
 ## Pagination
 
-The leaderboard returns up to 200 entries per request. Use `startIndex` to paginate:
+The leaderboard returns up to 200 entries per request. [`iter_leaderboard`](/api-reference/client#iter_leaderboard) fetches the pages for you as you loop:
 
 ```python
 import valaw
 import asyncio
 
 async def main():
-    client = valaw.Client("YOUR_TOKEN", "americas")
+    async with valaw.Client("YOUR_TOKEN", "americas") as client:
+        content = await client.GET_getContent("na", "en-US")
+        act_id = content.active_act.id
 
-    try:
-        all_players = []
-        page_size = 200
-
-        for page in range(5):  # fetch first 1000 players
-            leaderboard = await client.GET_getLeaderboard(
-                actId="act-id-here",
-                region="na",
-                size=page_size,
-                startIndex=page * page_size
-            )
-            all_players.extend(leaderboard.players)
-
-            if len(leaderboard.players) < page_size:
-                break  # reached the end
-
-        print(f"Fetched {len(all_players)} players")
-
-    finally:
-        await client.close()
+        top_1000 = [p async for p in client.iter_leaderboard(act_id, "na", limit=1000)]
+        print(f"Fetched {len(top_1000)} players")
 
 asyncio.run(main())
 ```
+
+Leave out `limit` to go through the whole leaderboard. Each page is a request, so a full leaderboard of tens of thousands of players takes a while; valaw keeps the requests within your [rate limits](/guides/rate-limits). Pass `platformType="playstation"` or `"xbox"` for a console leaderboard.
 
 ## Getting the act ID
 
@@ -77,19 +63,16 @@ import valaw
 import asyncio
 
 async def main():
-    client = valaw.Client("YOUR_TOKEN", "americas")
-
-    try:
-        content = await client.GET_getContent("na")
-        for act in content.acts:
-            if act.isActive and act.type == "act":
-                print(f"Current act: {act.name}")
-                print(f"Act ID: {act.id}")
-    finally:
-        await client.close()
+    async with valaw.Client("YOUR_TOKEN", "americas") as client:
+        content = await client.GET_getContent("na", "en-US")
+        act = content.active_act
+        print(f"Current act: {act.name}")
+        print(f"Act ID: {act.id}")
 
 asyncio.run(main())
 ```
+
+`active_act` is `None` in the short gap between acts, when Riot doesn't mark any act as active.
 
 ## Competitive tier reference
 
@@ -105,6 +88,8 @@ asyncio.run(main())
 | 21–23 | Ascendant 1–3 |
 | 24–26 | Immortal 1–3 |
 | 27 | Radiant |
+
+Each player also has a `tier_name` property, and [`valaw.tier_name(tier)`](/api-reference/objects/ranked-objects#rank-names) converts any tier number.
 
 <Tip>
   The `immortalStartingIndex` field tells you where Immortal+ players begin, useful if you only need top-tier entries.

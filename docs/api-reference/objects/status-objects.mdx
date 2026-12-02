@@ -24,17 +24,19 @@ Represents a maintenance or incident.
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | `int` | Unique identifier |
-| `maintenance_status` | `str` | Maintenance status (e.g., `"scheduled"`, `"in_progress"`, `"complete"`) |
-| `incident_severity` | `str` | Incident severity (e.g., `"info"`, `"warning"`, `"critical"`) |
+| `maintenance_status` | `str \| None` | Maintenance status: `"scheduled"`, `"in_progress"` or `"complete"`. `None` for incidents |
+| `incident_severity` | `str \| None` | Incident severity: `"info"`, `"warning"` or `"critical"`. `None` for maintenances |
 | `titles` | `list[ContentDto]` | Localized titles |
 | `updates` | `list[UpdateDto]` | Status updates |
 | `created_at` | `str` | ISO 8601 creation timestamp |
-| `updated_at` | `str` | ISO 8601 last updated timestamp |
-| `archived_at` | `str \| None` | ISO 8601 archive timestamp (`None` if still active) |
+| `updated_at` | `str \| None` | ISO 8601 last updated timestamp |
 | `platforms` | `list[str]` | Affected platforms |
+| `archive_at` | `str \| None` | ISO 8601 time the entry is archived (`None` if still active) |
 
 <Note>
   `maintenance_status` applies to maintenance entries; `incident_severity` applies to incident entries.
+
+  `archived_at` still works as a deprecated alias for `archive_at`. Older versions of valaw only had `archived_at`, and it was always `None`.
 </Note>
 
 ---
@@ -61,7 +63,8 @@ An update or announcement for a maintenance or incident.
 | `publish` | `bool` | Whether this update is published |
 | `publish_locations` | `list[str]` | Where the update is published |
 | `created_at` | `str` | ISO 8601 creation timestamp |
-| `updated_at` | `str` | ISO 8601 last updated timestamp |
+| `updated_at` | `str \| None` | ISO 8601 last updated timestamp |
+| `translations` | `list[ContentDto]` | The update's message in each locale |
 
 ---
 

@@ -21,10 +21,6 @@ REDIRECT_URI = "https://bot.example/rso/callback"
 AUTH_CODE = "auth-code-xyz"
 
 
-def rate_limited() -> valaw.Exceptions.RiotAPIResponseError:
-    return valaw.Exceptions.RiotAPIResponseError(429, "Rate limit exceeded")
-
-
 class TTLCacheTests(unittest.TestCase):
     def test_entries_expire(self):
         cache = riot.TTLCache(ttl=10)
@@ -45,28 +41,19 @@ class TTLCacheTests(unittest.TestCase):
 
 class RiotServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        patcher = patch.object(riot, "RETRY_DELAYS", (0, 0))
-        patcher.start()
-        self.addCleanup(patcher.stop)
         self.service = riot.RiotService("RGAPI-test")
         self.addAsyncCleanup(self.service.close)
 
-    async def test_retries_429_then_succeeds(self):
-        fn = AsyncMock(side_effect=[rate_limited(), rate_limited(), "ok"])
-        self.assertEqual(await self.service._call(fn), "ok")
-        self.assertEqual(fn.await_count, 3)
+    async def test_client_handles_rate_limits(self):
+        # The bot relies on valaw's built-in rate limiting instead of its own retries.
+        self.assertIsNotNone(self.service.client.rate_limiter)
 
-    async def test_gives_up_after_retries(self):
-        fn = AsyncMock(side_effect=rate_limited())
-        with self.assertRaises(valaw.Exceptions.RiotAPIResponseError):
-            await self.service._call(fn)
-        self.assertEqual(fn.await_count, len(riot.RETRY_DELAYS) + 1)
-
-    async def test_other_errors_are_not_retried(self):
-        fn = AsyncMock(side_effect=valaw.Exceptions.RiotAPIResponseError(403, "Forbidden"))
-        with self.assertRaises(valaw.Exceptions.RiotAPIResponseError):
-            await self.service._call(fn)
-        self.assertEqual(fn.await_count, 1)
+    async def test_cached_values_are_only_fetched_once(self):
+        fn = AsyncMock(return_value="content")
+        cache = riot.TTLCache(ttl=60)
+        self.assertEqual(await self.service._cached(cache, "key", fn), "content")
+        self.assertEqual(await self.service._cached(cache, "key", fn), "content")
+        fn.assert_awaited_once()
 
     async def test_last_match_picks_newest_and_caches_it(self):
         client = self.service.client

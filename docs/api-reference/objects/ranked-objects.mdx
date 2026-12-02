@@ -12,13 +12,17 @@ Returned by `GET_getLeaderboard` and `GET_getConsoleLeaderboard`.
 | `actId` | `str` | The act identifier |
 | `players` | `list[PlayerDto]` | Leaderboard entries |
 | `totalPlayers` | `int` | Total number of players on the leaderboard |
-| `immortalStartingPage` | `int` | Page where Immortal rank begins |
-| `immortalStartingIndex` | `int` | Index where Immortal rank begins |
-| `topTierRRThreshold` | `int` | RR threshold for top tier players |
-| `tierDetails` | `dict` | Tier-specific thresholds |
-| `startIndex` | `int` | Starting index for this page |
 | `shard` | `str` | Region/shard for this leaderboard |
+| `immortalStartingPage` | `int \| None` | Page where Immortal rank begins |
+| `immortalStartingIndex` | `int \| None` | Index where Immortal rank begins |
+| `topTierRRThreshold` | `int \| None` | RR threshold for top tier players |
+| `tierDetails` | `dict \| list \| None` | RR thresholds per tier. A dict keyed by tier number on PC, a list on console |
+| `startIndex` | `int \| None` | Starting index for this page |
 | `query` | `str \| None` | Optional filter query |
+
+<Note>
+  Console leaderboards don't include `immortalStartingPage`, `immortalStartingIndex`, `topTierRRThreshold` or `startIndex`, so those are `None` there.
+</Note>
 
 ---
 
@@ -31,14 +35,31 @@ A player entry on the leaderboard. Note: this is different from the `PlayerDto` 
 | `leaderboardRank` | `int` | Position on the leaderboard (1 = top) |
 | `rankedRating` | `int` | Current Ranked Rating (RR) |
 | `numberOfWins` | `int` | Competitive wins for the act |
-| `competitiveTier` | `int` | Competitive rank tier |
+| `competitiveTier` | `int \| None` | Competitive rank tier (`None` on console leaderboards) |
 | `puuid` | `str` | Player's PUUID (empty for private profiles) |
 | `gameName` | `str` | In-game name (`"Private"` for private profiles) |
 | `tagLine` | `str` | Tag line (empty for private profiles) |
+| `prefix` | `str \| None` | Premier team tag shown before the player's name |
+| `premierRosterType` | `str \| None` | Premier roster type |
 
 <Note>
   Players with private profiles will have `gameName = "Private"` and empty `puuid` and `tagLine` fields.
 </Note>
+
+---
+
+## Rank names
+
+`competitiveTier` is a number. To show it as a rank, use the `tier_name` property on a leaderboard or match player, or `valaw.tier_name` for any tier number:
+
+```python
+import valaw
+
+print(valaw.tier_name(24))       # "Immortal 1"
+print(leaderboard.players[0].tier_name)  # "Radiant"
+```
+
+Unknown or missing tiers return `"Unknown"`. The names follow the numbering below, which Riot has used since Episode 5. Data from earlier acts numbered Immortal and Radiant differently.
 
 ---
 

@@ -6,20 +6,25 @@ description: "Retrieve account information using a player's Riot ID (gameName#ta
 ## GET\_getByRiotId
 
 ```python
-await client.GET_getByRiotId(gameName, tagLine, cluster=None)
+await client.GET_getByRiotId(gameName, tagLine=None, cluster=None)
 ```
 
-Get an account by Riot ID. The Riot ID is the player's display name in the format `gameName#tagLine`.
+Get an account by Riot ID. The Riot ID is the player's display name in the format `gameName#tagLine`. You can pass the name and tag separately, or the whole Riot ID as one string, which is handy when a user types it:
+
+```python
+account = await client.GET_getByRiotId("PlayerName", "NA1")
+account = await client.GET_getByRiotId("PlayerName#NA1")  # same thing
+```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `gameName` | `str` | The game name (left of `#`) |
-| `tagLine` | `str` | The tag line (right of `#`) |
+| `gameName` | `str` | The game name (left of `#`), or a whole Riot ID like `"PlayerName#NA1"` |
+| `tagLine` | `str`, optional | The tag line (right of `#`). Leave out if `gameName` includes it |
 | `cluster` | `str`, optional | Overrides the default cluster. Valid values: `americas`, `asia`, `esports`, `europe` |
 
 **Returns:** [`AccountDto`](/api-reference/objects/account-objects#accountdto) or `dict`
 
-**Raises:** [`InvalidCluster`](/api-reference/exceptions#invalidcluster), [`RiotAPIResponseError`](/api-reference/exceptions#riotapiresponseerror)
+**Raises:** `ValueError` (no tag line given), [`InvalidCluster`](/api-reference/exceptions#invalidcluster), [`RiotAPIResponseError`](/api-reference/exceptions#riotapiresponseerror)
 
 ---
 

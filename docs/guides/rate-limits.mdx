@@ -1,6 +1,6 @@
 ---
 title: Rate limits
-description: Understand and manage Riot API rate limits
+description: How valaw keeps you under Riot API rate limits
 ---
 
 <Warning>
@@ -9,7 +9,12 @@ description: Understand and manage Riot API rate limits
 
 ## Riot API rate limits
 
-Rate limits are applied per API key. When exceeded, the API returns a `429` status code and valaw raises `RiotAPIResponseError`.
+Riot limits how many requests each API key can make. Going over returns a `429 Too Many Requests`, and repeatedly ignoring 429s can get your key blacklisted.
+
+There are two kinds of limits, and both are counted separately for each region or cluster (`na`, `eu`, `americas`, ...):
+
+- **Application limits** cover every request made with your key.
+- **Method limits** cover a single endpoint, such as `GET_getMatch`.
 
 ### Development key limits
 
@@ -20,79 +25,103 @@ Rate limits are applied per API key. When exceeded, the API returns a `429` stat
 
 Production keys start at **500 requests per 10 seconds** and **30,000 requests per 10 minutes**, enforced per region. Your exact limits are shown in the [Riot Developer Portal](https://developer.riotgames.com/). See [Getting a production key](/guides/production-key).
 
-## Handling rate limits
+## How valaw handles them
 
-Valaw does not automatically retry rate-limited requests — this is intentional so you have full control. Handle `429` responses yourself:
+Rate limiting is built in and on by default. You don't need to add anything:
+
+- **It waits before you go over.** Riot sends your current limits and usage with every response. valaw reads them and makes each request wait until it fits within the application limit and the endpoint's method limit.
+- **It retries 429s.** If a request still gets a `429` (for example, another program is using the same key), valaw waits as long as Riot's `Retry-After` header says and tries again. It retries up to 3 times before raising `RiotAPIResponseError`.
+- **It's safe with `asyncio.gather`.** Requests made at the same time on one client share the same limits, so you can fire off many requests without a semaphore.
 
 ```python
-import valaw
 import asyncio
-
-async def request_with_retry(fn, max_retries=2):
-    """Call fn(), retrying once on 429 after a delay."""
-    for attempt in range(max_retries):
-        try:
-            return await fn()
-        except valaw.Exceptions.RiotAPIResponseError as e:
-            if e.status_code == 429 and attempt == 0:
-                print("Rate limited, retrying in 10s...")
-                await asyncio.sleep(10)
-            else:
-                raise
+import valaw
 
 async def main():
-    client = valaw.Client("YOUR_TOKEN", "americas")
-    try:
-        account = await request_with_retry(
-            lambda: client.GET_getByRiotId("PlayerName", "NA1")
+    async with valaw.Client("YOUR_TOKEN", "americas") as client:
+        recent = await client.GET_getRecent("competitive", "na")
+
+        # 50 requests at once is fine. valaw spaces them out to fit your limits.
+        matches = await asyncio.gather(
+            *(client.GET_getMatch(match_id, "na") for match_id in recent.matchIds[:50])
         )
-        print(account.gameName)
-    finally:
-        await client.close()
+        print(f"Fetched {len(matches)} matches")
 
 asyncio.run(main())
+```
+
+<Note>
+  Until the first response arrives, valaw assumes the development key limits (the lowest Riot gives out), so a burst of requests at startup can't overshoot them. After that it uses the limits Riot reports for your key.
+</Note>
+
+## Options
+
+```python
+valaw.Client(token, cluster, rate_limit=True, max_retries=3)
+```
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `rate_limit` | `True` | Wait to stay under your limits, and retry 429s |
+| `max_retries` | `3` | How many times to retry a `429` before raising |
+
+If you'd rather fail fast than wait, for example in a Discord command where the user is waiting, lower `max_retries`:
+
+```python
+client = valaw.Client("YOUR_TOKEN", "americas", max_retries=1)
+```
+
+### Handling rate limits yourself
+
+Pass `rate_limit=False` to turn it all off. A `429` then raises `RiotAPIResponseError` straight away, and the error includes the response headers so you can decide what to do:
+
+```python
+import asyncio
+import valaw
+
+async def main():
+    async with valaw.Client("YOUR_TOKEN", "americas", rate_limit=False) as client:
+        try:
+            account = await client.GET_getByRiotId("PlayerName", "NA1")
+        except valaw.Exceptions.RiotAPIResponseError as e:
+            if e.status_code != 429:
+                raise
+            print(f"Rate limited, Riot says to wait {e.retry_after} seconds")
+            print("Limit type:", e.headers.get("X-Rate-Limit-Type"))
+
+asyncio.run(main())
+```
+
+## Seeing what the limiter does
+
+valaw logs to the `valaw` logger. Turn on `DEBUG` to see every time a request waits for the rate limit, or `INFO` to see only 429 retries:
+
+```python
+import logging
+
+logging.basicConfig(level=logging.INFO)
+logging.getLogger("valaw").setLevel(logging.DEBUG)
+```
+
+```text
+DEBUG:valaw:Waiting 0.84s for the rate limit before val-match-v1.getMatch on na
+INFO:valaw:429 from val-match-v1.getMatch on na (method limit), retrying in 3.0s (retry 1 of 3)
 ```
 
 ## Best practices
 
-**Space out requests** — avoid making many requests in rapid succession, especially in loops.
-
-**Cache responses** — data like account info and content rarely changes. Store results rather than re-fetching:
+**Cache responses.** Rate limiting keeps you from getting blocked, but it does that by making requests wait. Data like content and finished matches rarely or never changes, so store it instead of fetching it again:
 
 ```python
 cache = {}
 
-async def get_account(client, game_name, tag_line):
-    key = f"{game_name}#{tag_line}"
-    if key not in cache:
-        cache[key] = await client.GET_getByRiotId(game_name, tag_line)
-    return cache[key]
+async def get_match(client, match_id, region):
+    if match_id not in cache:
+        cache[match_id] = await client.GET_getMatch(match_id, region)
+    return cache[match_id]
 ```
 
-**Limit concurrency** — when making multiple requests at once, use a semaphore:
-
-```python
-import asyncio
-import valaw
-
-async def main():
-    client = valaw.Client("YOUR_TOKEN", "americas")
-    semaphore = asyncio.Semaphore(5)  # max 5 concurrent requests
-
-    async def fetch(match_id):
-        async with semaphore:
-            return await client.GET_getMatch(match_id, "na")
-
-    match_ids = ["id1", "id2", "id3", "id4", "id5", "id6", "id7", "id8", "id9", "id10"]
-
-    try:
-        matches = await asyncio.gather(*[fetch(mid) for mid in match_ids])
-        print(f"Fetched {len(matches)} matches")
-    finally:
-        await client.close()
-
-asyncio.run(main())
-```
+**Use one client.** Limits are tracked per `Client`. If you create several clients with the same key, each one only knows about its own requests (though valaw still corrects itself from Riot's headers and retries 429s).
 
 <Note>
   More information on rate limiting can be found in the [Riot API documentation](https://developer.riotgames.com/docs/portal#web-apis_rate-limiting).

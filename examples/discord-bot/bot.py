@@ -154,29 +154,32 @@ async def lastmatch(interaction: discord.Interaction, member: discord.User | Non
     region = await bot.riot.region_for(linked.puuid)
     match = await bot.riot.last_match(linked.puuid, region)
 
-    me = next((p for p in match.players if p.puuid == linked.puuid), None)
-    my_team = next((t for t in match.teams if me and t.teamId == me.teamId), None)
-    if me is None or my_team is None:
-        raise UserFacingError("Couldn't find that player's team in their last match.")
-    other_team = next((t for t in match.teams if t.teamId != me.teamId), None)
+    # valaw works out the stats (K/D/A, ACS, headshot %, ...) from the match data. It
+    # returns None if Riot left the player's stats out of the match.
+    summary = match.player_summary(linked.puuid)
+    player = match.get_player(linked.puuid)
+    if summary is None or player is None or summary.won is None:
+        raise UserFacingError("Riot didn't include stats for that player's last match.")
 
-    result = "Victory" if my_team.won else "Defeat"
-    score = f"{my_team.roundsWon}-{other_team.roundsWon}" if other_team else "-"
+    result = "Victory" if summary.won else "Defeat"
+    score = f"{summary.rounds_won}-{summary.rounds_lost}"
     map_name = await bot.riot.map_name(match.matchInfo.mapId)
-    agent = await bot.riot.agent_name(me.characterId)
+    agent = await bot.riot.agent_name(summary.agent_id)
     started = match.matchInfo.gameStartMillis // 1000
 
     embed = discord.Embed(
         title=f"{result} on {map_name} ({score})",
         description=f"{linked.riot_id} played {agent} <t:{started}:R>",
-        color=discord.Color.green() if my_team.won else RED,
+        color=discord.Color.green() if summary.won else RED,
     )
     embed.add_field(name="Mode", value=match.matchInfo.queueId or "custom")
-    if me.stats:
-        kda = f"{me.stats.kills} / {me.stats.deaths} / {me.stats.assists}"
-        acs = me.stats.score // max(me.stats.roundsPlayed, 1)
-        embed.add_field(name="K / D / A", value=kda)
-        embed.add_field(name="ACS", value=str(acs))
+    if match.matchInfo.isRanked:
+        embed.add_field(name="Rank", value=player.tier_name)
+    embed.add_field(
+        name="K / D / A", value=f"{summary.kills} / {summary.deaths} / {summary.assists}"
+    )
+    embed.add_field(name="ACS", value=f"{summary.acs:.0f}")
+    embed.add_field(name="Headshot %", value=f"{summary.headshot_percentage:.0f}%")
     await interaction.followup.send(embed=embed)
 
 

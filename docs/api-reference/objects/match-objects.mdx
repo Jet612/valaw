@@ -15,6 +15,52 @@ Returned by `GET_getMatch` and `GET_getConsoleMatch`.
 | `teams` | `list[TeamDto]` | Team results |
 | `roundResults` | `list[RoundResultDto]` | Per-round data |
 
+### MatchDto helpers
+
+| Helper | Returns | Description |
+|--------|---------|-------------|
+| `get_player(puuid)` | `PlayerDto \| None` | The player with that PUUID, or `None` if they weren't in the match |
+| `get_team(team_id)` | `TeamDto \| None` | The team with that ID (`"Red"` or `"Blue"`) |
+| `player_summary(puuid)` | [`PlayerMatchSummary`](#playermatchsummary) `\| None` | A player's results and stats, worked out from the match data. `None` if the player wasn't in the match or Riot left out their stats |
+
+```python
+match = await client.GET_getMatch(match_id, "na")
+stats = match.player_summary(puuid)
+print(f"{stats.kills}/{stats.deaths}/{stats.assists}, {stats.acs:.0f} ACS, {stats.headshot_percentage:.0f}% HS")
+```
+
+---
+
+## PlayerMatchSummary
+
+Returned by `MatchDto.player_summary`. valaw computes this rather than Riot sending it, so its fields use snake_case. The fields are raw totals, so you can add them up across matches (see [Player stats](/examples/player-stats)).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `puuid` | `str` | The player's PUUID |
+| `team_id` | `str` | The player's team (`"Red"` or `"Blue"`) |
+| `agent_id` | `str` | The agent's ID. Get its name with `content.get_agent` |
+| `won` | `bool \| None` | Whether the player's team won (`None` if the team isn't in the data) |
+| `rounds_won` | `int` | Rounds the player's team won |
+| `rounds_lost` | `int` | Rounds the other team won |
+| `rounds_played` | `int` | Rounds the player played |
+| `kills` | `int` | Kills |
+| `deaths` | `int` | Deaths |
+| `assists` | `int` | Assists |
+| `score` | `int` | Total combat score |
+| `damage` | `int` | Total damage dealt |
+| `headshots` | `int` | Shots that hit the head |
+| `shots_hit` | `int` | Shots that dealt damage (head + body + legs) |
+| `first_kills` | `int` | Rounds where the player got the first kill |
+| `first_deaths` | `int` | Rounds where the player died first |
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `acs` | `float` | Average combat score per round |
+| `kd` | `float` | Kills per death (the number of kills if there were no deaths) |
+| `adr` | `float` | Average damage per round |
+| `headshot_percentage` | `float` | Percentage of hits that were headshots, from 0 to 100 |
+
 ---
 
 ## MatchInfoDto
@@ -32,6 +78,9 @@ Returned by `GET_getMatch` and `GET_getConsoleMatch`.
 | `gameMode` | `str` | Game mode |
 | `isRanked` | `bool` | Whether the match was ranked |
 | `seasonId` | `str` | Season identifier |
+| `gameVersion` | `str \| None` | Game version the match was played on |
+| `region` | `str \| None` | Region the match was played in |
+| `premierMatchInfo` | `dict \| None` | Premier details, for Premier matches |
 
 ---
 
@@ -79,10 +128,12 @@ Returned by `GET_getRecent` and `GET_getConsoleRecent`.
 | `characterId` | `str` | Agent identifier |
 | `stats` | `PlayerStatsDto \| None` | Overall match statistics |
 | `competitiveTier` | `int` | Competitive rank tier |
-| `isObserver` | `bool` | Whether the player was an observer |
 | `playerCard` | `str` | Player card identifier |
 | `playerTitle` | `str` | Player title identifier |
-| `accountLevel` | `int` | Account level |
+| `isObserver` | `bool \| None` | Whether the player was an observer (`None` for console matches) |
+| `accountLevel` | `int \| None` | Account level (`None` for console matches) |
+
+`PlayerDto` also has a `tier_name` property with the rank as a name, such as `"Gold 2"`.
 
 ---
 
@@ -136,6 +187,7 @@ Returned by `GET_getRecent` and `GET_getConsoleRecent`.
 | `defuseRoundTime` | `int \| None` | Time of defuse in milliseconds |
 | `playerStats` | `list[PlayerRoundStatsDto]` | Per-player round statistics |
 | `roundResultCode` | `str` | Round result code |
+| `winningTeamRole` | `str \| None` | Role of the winning team (`"Attacker"` or `"Defender"`) |
 
 ---
 

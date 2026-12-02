@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "valaw"
-version = "0.1.13"
+version = "0.2.0"
 description = "Async, typed Python wrapper for Riot Games' official VALORANT API. Build Discord bots, stats sites, and tools with match history, leaderboards, and content data."
 readme = "README.md"
 requires-python = ">=3.10"

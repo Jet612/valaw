@@ -30,35 +30,19 @@ asyncio.run(main())
 
 ## Handling rate limits (429)
 
-When you exceed the rate limit, a `RiotAPIResponseError` is raised with status code `429`. Retry after a delay:
+valaw handles rate limits for you: it spaces requests out to stay under your limits and retries a `429` up to 3 times, waiting as long as Riot asks. You only see a `429` if Riot is still limiting you after those retries:
 
 ```python
-import valaw
-import asyncio
-
-async def request_with_retry(fn, max_retries=2):
-    """Call fn(), retrying once on 429 after a delay."""
-    for attempt in range(max_retries):
-        try:
-            return await fn()
-        except valaw.Exceptions.RiotAPIResponseError as e:
-            if e.status_code == 429 and attempt == 0:
-                print("Rate limited, retrying in 10s...")
-                await asyncio.sleep(10)
-            else:
-                raise
-
-# Usage
-async def main():
-    client = valaw.Client("YOUR_TOKEN", "americas")
-    try:
-        account = await request_with_retry(
-            lambda: client.GET_getByRiotId("PlayerName", "NA1")
-        )
-        print(account.gameName)
-    finally:
-        await client.close()
+try:
+    account = await client.GET_getByRiotId("PlayerName", "NA1")
+except valaw.Exceptions.RiotAPIResponseError as e:
+    if e.status_code == 429:
+        print(f"Still rate limited. Try again in {e.retry_after or 'a few'} seconds.")
+    else:
+        raise
 ```
+
+See [Rate limits](/guides/rate-limits) for how it works and how to change it.
 
 ## Handling not found (404)
 
@@ -131,17 +115,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-async def request_with_retry(fn, max_retries=2):
-    for attempt in range(max_retries):
-        try:
-            return await fn()
-        except valaw.Exceptions.RiotAPIResponseError as e:
-            if e.status_code == 429 and attempt == 0:
-                print("Rate limited, retrying in 10s...")
-                await asyncio.sleep(10)
-            else:
-                raise
-
 async def main():
     api_token = os.getenv("RIOT_API_TOKEN")
     if not api_token:
@@ -150,9 +123,7 @@ async def main():
     client = valaw.Client(api_token, "americas")
 
     try:
-        recent = await request_with_retry(
-            lambda: client.GET_getRecent("competitive", "na")
-        )
+        recent = await client.GET_getRecent("competitive", "na")
         print(f"Found {len(recent.matchIds)} recent matches")
     except valaw.Exceptions.RiotAPIResponseError as e:
         if e.status_code == 403:
