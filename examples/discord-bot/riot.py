@@ -1,8 +1,11 @@
-"""Riot API access for the bot: caching, concurrency limits, and 429 retries around valaw."""
+"""Riot API access for the bot: response caching around valaw.
+
+valaw itself keeps requests under Riot's rate limits and retries 429s, so this module only
+adds caching and turns errors into messages for Discord users.
+"""
 
 from __future__ import annotations
 
-import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
@@ -11,9 +14,6 @@ import valaw
 from valaw.objects import ContentDto, LeaderboardDto, MatchDto, PlatformDataDto
 
 T = TypeVar("T")
-
-RETRY_DELAYS = (2, 5)
-"""Seconds to wait before each retry after a 429. Two retries, then give up."""
 
 
 class UserFacingError(Exception):
@@ -46,16 +46,14 @@ class TTLCache:
 
 
 class RiotService:
-    """Wraps a valaw.Client with the things every bot needs.
+    """Wraps a valaw.Client and caches responses that rarely change.
 
-    - Caches responses that rarely change (content, regions, matches, leaderboards).
-    - Limits how many requests are in flight at once.
-    - Retries rate-limited (429) requests with a short backoff.
+    Content, regions, finished matches and leaderboards are cached, so repeated commands
+    don't spend your rate limit. Rate limiting itself is handled by valaw.Client.
     """
 
-    def __init__(self, token: str, cluster: str = "americas", max_concurrency: int = 10):
+    def __init__(self, token: str, cluster: str = "americas"):
         self.client = valaw.Client(token, cluster)
-        self._semaphore = asyncio.Semaphore(max_concurrency)
         self._content = TTLCache(ttl=60 * 60)  # game content changes once per patch
         self._regions = TTLCache(ttl=60 * 60)
         self._matches = TTLCache(ttl=60 * 60, maxsize=512)  # finished matches never change
@@ -65,22 +63,10 @@ class RiotService:
     async def close(self) -> None:
         await self.client.close()
 
-    async def _call(self, fn: Callable[[], Awaitable[T]]) -> T:
-        """Run one API call under the concurrency limit, retrying on 429."""
-        for delay in (*RETRY_DELAYS, None):
-            try:
-                async with self._semaphore:
-                    return await fn()
-            except valaw.Exceptions.RiotAPIResponseError as exc:
-                if exc.status_code != 429 or delay is None:
-                    raise
-            await asyncio.sleep(delay)
-        raise AssertionError("unreachable")
-
     async def _cached(self, cache: TTLCache, key: Any, fn: Callable[[], Awaitable[T]]) -> T:
         value = cache.get(key)
         if value is None:
-            value = await self._call(fn)
+            value = await fn()
             cache.set(key, value)
         return value
 
@@ -101,30 +87,25 @@ class RiotService:
         )
 
     async def current_act_id(self, region: str) -> str:
-        content = await self.content(region)
-        for act in content.acts:
-            if act.isActive and act.type.lower() == "act":
-                return act.id
-        raise UserFacingError("Riot didn't report an active act right now.")
+        act = (await self.content(region)).active_act
+        if act is None:
+            raise UserFacingError("Riot didn't report an active act right now.")
+        return act.id
 
-    async def map_name(self, map_path: str) -> str:
-        content = await self.content()
-        for item in content.maps:
-            if item.assetPath and item.assetPath.lower() == map_path.lower():
-                return item.name
-        return "Unknown map"
+    async def map_name(self, map_id: str) -> str:
+        """The map's name, from a match's ``mapId``."""
+        game_map = (await self.content()).get_map(map_id)
+        return game_map.name if game_map else "Unknown map"
 
     async def agent_name(self, character_id: str) -> str:
-        content = await self.content()
-        for item in content.characters:
-            if item.id.lower() == character_id.lower():
-                return item.name
-        return "Unknown agent"
+        """The agent's name, from a match player's ``characterId``."""
+        agent = (await self.content()).get_agent(character_id)
+        return agent.name if agent else "Unknown agent"
 
     # --- Matches ---------------------------------------------------------
 
     async def last_match(self, puuid: str, region: str) -> MatchDto:
-        matchlist = await self._call(lambda: self.client.GET_getMatchlist(puuid, region))
+        matchlist = await self.client.GET_getMatchlist(puuid, region)
         if not matchlist.history:
             raise UserFacingError("No recent matches found for that player.")
         latest = max(matchlist.history, key=lambda entry: entry.gameStartTimeMillis)
@@ -167,6 +148,7 @@ def describe_error(exc: BaseException) -> str | None:
         if exc.status_code == 404:
             return "Riot didn't find any data for that."
         if exc.status_code == 429:
+            # valaw already waited and retried, so Riot is still limiting the bot.
             return "The bot is being rate limited by Riot. Try again in a minute."
         if exc.status_code >= 500:
             return "The Riot API is having problems right now. Try again later."

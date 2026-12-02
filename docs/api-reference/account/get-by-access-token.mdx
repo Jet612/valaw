@@ -13,7 +13,7 @@ Get the account associated with an RSO (Riot Sign-On) access token. Use this aft
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `authorization` | `str` | The RSO access token |
+| `authorization` | `str` | The RSO access token. The `Bearer ` prefix is optional and added for you if it's missing |
 | `cluster` | `str`, optional | Overrides the default cluster. Valid values: `americas`, `asia`, `esports`, `europe` |
 
 **Returns:** [`AccountDto`](/api-reference/objects/account-objects#accountdto) or `dict`

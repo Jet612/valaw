@@ -25,6 +25,8 @@ Raised when the Riot API returns an error response.
 | `status_code` | `int` | HTTP status code returned by the API |
 | `status_message` | `str` | Error message returned by the API |
 | `message` | `str` | Formatted as `"{status_code} - {status_message}"` |
+| `headers` | `Mapping[str, str]` | The response headers, including Riot's rate limit headers |
+| `retry_after` | `float \| None` | Seconds Riot asked you to wait before retrying (from the `Retry-After` header), or `None` |
 
 | Code | Meaning |
 |------|---------|
@@ -32,7 +34,7 @@ Raised when the Riot API returns an error response.
 | `401` | Unauthorized — invalid or missing API token |
 | `403` | Forbidden |
 | `404` | Data not found |
-| `429` | Rate limit exceeded |
+| `429` | Rate limit exceeded (only raised after valaw's automatic retries run out, see [Rate limits](/guides/rate-limits)) |
 | `500` | Internal server error |
 | `503` | Service unavailable |
 
@@ -41,7 +43,7 @@ try:
     match = await client.GET_getMatch("match-id", "na")
 except valaw.Exceptions.RiotAPIResponseError as e:
     if e.status_code == 429:
-        print("Rate limited, try again later")
+        print(f"Rate limited, try again in {e.retry_after} seconds")
     elif e.status_code == 404:
         print("Match not found")
     else:
@@ -86,9 +88,9 @@ Valid locales: `ar-AE`, `de-DE`, `en-GB`, `en-US`, `es-ES`, `es-MX`, `fr-FR`, `i
 
 Raised when an invalid queue is passed to `GET_getRecent` or `GET_getConsoleRecent`.
 
-Valid PC queues: `competitive`, `unrated`, `spikerush`, `tournamentmode`, `deathmatch`, `onefa`, `ggteam`, `hurm`
+Valid PC queues: `competitive`, `unrated`, `spikerush`, `tournamentmode`, `deathmatch`, `onefa`, `ggteam`, `hurm`, `swiftplay`, `skirmish2v2`, `skirmishascension1v1`, `skirmishascension2v2`, `abilitydraftarena`, `test`
 
-Valid console queues: `console_unrated`, `console_swiftplay`, `console_hurm`, `console_competitive`, `console_deathmatch`
+Valid console queues: `console_unrated`, `console_swiftplay`, `console_hurm`, `console_competitive`, `console_deathmatch`, `console_skirmish2v2`, `console_skirmishascension1v1`, `console_skirmishascension2v2`, `console_abilitydraftarena`
 
 ---
 

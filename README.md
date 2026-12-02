@@ -13,7 +13,9 @@
 ## Features
 
 - **Async-first**: built on `aiohttp`, so it fits naturally in `discord.py` bots, FastAPI, and other async apps
+- **Rate limiting built in**: reads Riot's rate limit headers, waits before you go over, and retries `429`s using `Retry-After`
 - **Typed responses**: typed dataclasses with IDE autocomplete instead of raw JSON (raw dicts are still available)
+- **Helpers for the boring parts**: per-player match stats (K/D/A, ACS, ADR, headshot %, first kills), map and agent names from IDs, rank names, the current act, and leaderboard paging
 - **Full official coverage**: account, match history, ranked leaderboards, content, platform status, console (PlayStation and Xbox), and Riot Sign On (RSO) helpers
 - **Python 3.10 to 3.14**, tested in CI on every version
 
@@ -37,7 +39,7 @@ import valaw
 
 async def main():
     async with valaw.Client("YOUR_RIOT_API_KEY", "americas") as client:
-        account = await client.GET_getByRiotId("PlayerName", "NA1")
+        account = await client.GET_getByRiotId("PlayerName#NA1")
         print(f"{account.gameName}#{account.tagLine}: {account.puuid}")
 
         content = await client.GET_getContent("na", "en-US")
@@ -46,9 +48,19 @@ async def main():
 asyncio.run(main())
 ```
 
+With a production key, valaw also works out per-player match stats for you:
+
+```python
+match = await client.GET_getMatch(match_id, "na")
+stats = match.player_summary(account.puuid)
+agent = content.get_agent(stats.agent_id).name
+
+print(f"{agent}: {stats.kills}/{stats.deaths}/{stats.assists}, {stats.acs:.0f} ACS, {stats.headshot_percentage:.0f}% HS")
+```
+
 ## Building a VALORANT Discord bot?
 
-[`examples/discord-bot`](https://github.com/Jet612/valaw/tree/main/examples/discord-bot) is a complete bot you can clone. It has slash commands for match summaries, leaderboards, and server status, plus caching, rate-limit handling, and RSO account linking so Riot can approve it. The step-by-step tutorial is at **[Build a VALORANT Discord bot](https://valaw.madebyjet.dev/examples/discord-bot)**.
+[`examples/discord-bot`](https://github.com/Jet612/valaw/tree/main/examples/discord-bot) is a complete bot you can clone. It has slash commands for match summaries, leaderboards, and server status, plus caching and RSO account linking so Riot can approve it. The step-by-step tutorial is at **[Build a VALORANT Discord bot](https://valaw.madebyjet.dev/examples/discord-bot)**.
 
 ## Official API or HenrikDev?
 

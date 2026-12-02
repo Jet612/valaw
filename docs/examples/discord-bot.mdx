@@ -40,7 +40,7 @@ The finished code is in [`examples/discord-bot`](https://github.com/Jet612/valaw
 
     The Python files, each with one job:
 
-    - `riot.py`: Riot API access with caching, concurrency limits, and 429 retries
+    - `riot.py`: Riot API access with caching
     - `rso.py`: the "Sign in with Riot" flow and linked-account storage
     - `bot.py`: Discord slash commands
     - `test_example.py`: offline tests for the Riot and RSO logic
@@ -193,24 +193,13 @@ self._status = TTLCache(ttl=2 * 60)
 
 ### Rate-limit handling
 
-Every request goes through one helper that limits how many calls run at once and retries when Riot returns `429 Too Many Requests`:
+The bot doesn't need any rate-limit code of its own. `valaw.Client` waits to stay under your key's limits and retries `429 Too Many Requests` responses, so the bot just calls it:
 
 ```python riot.py
-RETRY_DELAYS = (2, 5)
-
-async def _call(self, fn):
-    """Run one API call under the concurrency limit, retrying on 429."""
-    for delay in (*RETRY_DELAYS, None):
-        try:
-            async with self._semaphore:
-                return await fn()
-        except valaw.Exceptions.RiotAPIResponseError as exc:
-            if exc.status_code != 429 or delay is None:
-                raise
-        await asyncio.sleep(delay)
+self.client = valaw.Client(token, cluster)
 ```
 
-The semaphore is released while the call waits to retry, so one rate-limited command doesn't block the others. See [Rate limits](/guides/rate-limits) for more background.
+If Riot is still limiting the bot after valaw's retries, the command tells the user to try again in a minute. See [Rate limits](/guides/rate-limits) for how it works.
 
 ### Finding the right region
 
@@ -226,18 +215,17 @@ async def region_for(self, puuid: str) -> str:
 
 ### Turning IDs into names
 
-Match data refers to maps by asset path and agents by UUID. Resolve them against the cached content response:
+Match data refers to maps by asset path and agents by UUID. Look them up in the cached content response with valaw's [content lookups](/api-reference/objects/content-objects#lookups):
 
 ```python riot.py
 async def agent_name(self, character_id: str) -> str:
-    content = await self.content()
-    for item in content.characters:
-        if item.id.lower() == character_id.lower():
-            return item.name
-    return "Unknown agent"
+    agent = (await self.content()).get_agent(character_id)
+    return agent.name if agent else "Unknown agent"
 ```
 
-Compare IDs case-insensitively. The content endpoint and match endpoint don't always use the same casing.
+The lookups ignore case, since the content and match endpoints don't use the same casing for IDs.
+
+The `/lastmatch` command gets its stats from [`player_summary`](/api-reference/objects/match-objects#matchdto-helpers), so the bot doesn't compute ACS or headshot percentage itself.
 
 ### The `/lastmatch` command
 

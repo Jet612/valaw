@@ -8,6 +8,28 @@ All notable changes to valaw are documented here. The format is based on
 
 ### Added
 
+- Built-in rate limiting, on by default. The client reads Riot's rate limit headers, waits
+  before a request would go over the application or method limit, and retries `429`
+  responses (using `Retry-After`) up to `max_retries` times. Configure it with
+  `Client(..., rate_limit=True, max_retries=3)`; `rate_limit=False` restores the old behavior.
+- `RiotAPIResponseError.headers` and `RiotAPIResponseError.retry_after`.
+- Newer queues: `swiftplay`, `skirmish2v2`, `skirmishascension1v1`, `skirmishascension2v2`,
+  `abilitydraftarena` and `test`, plus their console versions where they exist.
+- New response fields: `MatchInfoDto.gameVersion`, `region` and `premierMatchInfo`;
+  `RoundResultDto.winningTeamRole`; leaderboard `PlayerDto.prefix` and `premierRosterType`;
+  `UpdateDto.translations`.
+- `valaw.__version__`.
+- Match helpers: `MatchDto.get_player`, `get_team`, and `player_summary`, which returns a
+  `PlayerMatchSummary` with K/D/A, ACS, ADR, headshot percentage, first kills and deaths,
+  and the result.
+- Content lookups: `ContentDto.get_agent`, `get_map` (accepts a match's `mapId`), `get_act`,
+  `get_item`, and the `active_act` property. IDs are matched case-insensitively.
+- Rank names: `valaw.tier_name(tier)` and a `tier_name` property on match and leaderboard
+  players.
+- `Client.iter_leaderboard`, which goes through a leaderboard and fetches each page of 200
+  as needed, with an optional `limit`.
+- `GET_getByRiotId` accepts a whole Riot ID as one string: `GET_getByRiotId("Name#TAG")`.
+- Logging on the `valaw` logger: rate limit waits at `DEBUG`, 429 retries at `INFO`.
 - Complete Discord bot example in [`examples/discord-bot`](https://github.com/Jet612/valaw/tree/main/examples/discord-bot):
   slash commands, caching, rate-limit handling, and RSO account linking.
 - Docs: "Choosing a VALORANT API" comparison, "Getting a VALORANT production key" guide, and a
@@ -15,8 +37,30 @@ All notable changes to valaw are documented here. The format is based on
 
 ### Changed
 
+- Requests send a `valaw/<version>` User-Agent instead of imitating a web browser, and no
+  longer send an `Origin` header.
+- `GET_getByAccessToken` adds the `Bearer ` prefix if it's missing.
+- Fields that console responses leave out are now optional, so console matches and
+  leaderboards parse: `isObserver` and `accountLevel` on match players, `competitiveTier` on
+  leaderboard players, and the Immortal and tier fields on `LeaderboardDto`.
+  Optional fields have to come last in a dataclass, so a few fields moved: this only matters
+  if you build these objects positionally.
+- Renamed `StatusDto.archived_at` to `archive_at`, the name Riot uses. `archived_at` still
+  works as a deprecated alias.
+- The Discord bot example relies on valaw's rate limiting instead of its own retry loop.
 - Expanded PyPI metadata: keywords, classifiers, and project links (changelog, Discord).
 - README now explains what valaw is for and when to use it.
+
+### Fixed
+
+- `GET_getContent` without a locale raised `MissingFields`, because dataclass-wizard 1.0 no
+  longer matched Riot's `en-US` keys to the `en_US` fields. (Broken since 0.1.12.)
+- `StatusDto.archive_at` was always `None` because the field was misnamed.
+- `GET_getPlatformData` raised `MissingFields` whenever there was an active incident, because
+  Riot leaves `maintenance_status` out of incidents (and `incident_severity` out of
+  maintenances). Both are now optional, so a few `StatusDto` fields moved.
+- `StatusDto` and `UpdateDto` timestamps came back as the string `"None"` when Riot sent
+  `null`. They're now `None`.
 
 ## [0.1.13] - 2026-12-01
 

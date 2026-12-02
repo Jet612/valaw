@@ -6,7 +6,7 @@ description: "Get VALORANT game content, optionally filtered by locale"
 ## GET\_getContent
 
 ```python
-await client.GET_getContent(region, locale="")
+await client.GET_getContent(region, locale=None)
 ```
 
 Get game content (characters, maps, skins, etc.), optionally filtered by locale. Providing a locale results in faster response times.
@@ -14,7 +14,7 @@ Get game content (characters, maps, skins, etc.), optionally filtered by locale.
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `region` | `str` | Region to query. Valid values: `ap`, `br`, `esports`, `eu`, `kr`, `latam`, `na` |
-| `locale` | `str`, optional | Locale for localized names. Input is case-insensitive (e.g. `en-US`, `en-us`). Leave empty to return all locales |
+| `locale` | `str`, optional | Locale for localized names. Input is case-insensitive (e.g. `en-US`, `en-us`). Leave it out to get every item's name in every locale, under `localizedNames` |
 
 **Returns:** [`ContentDto`](/api-reference/objects/content-objects#contentdto) or `dict`
 

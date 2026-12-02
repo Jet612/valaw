@@ -27,6 +27,27 @@ Returned by `GET_getContent`.
 | `acts` | `list[ActDto]` | Acts and episodes |
 | `ceremonies` | `list[ContentItemDto]` | Ceremonies |
 
+### Lookups
+
+Match data refers to content by ID or asset path. These helpers find the matching item so you can show its name. IDs are compared case-insensitively, because the content and match endpoints use different casing for the same ID.
+
+| Helper | Returns | Description |
+|--------|---------|-------------|
+| `get_agent(agent_id)` | `ContentItemDto \| None` | Agent by ID, such as a match player's `characterId` |
+| `get_map(map_id)` | `ContentItemDto \| None` | Map by a match's `mapId` (`/Game/Maps/Ascent/Ascent`) or by its ID |
+| `get_act(act_id)` | `ActDto \| None` | Act or episode by ID, such as a match's `seasonId` |
+| `get_item(item_id)` | `ContentItemDto \| ActDto \| None` | Any item by ID, such as a player's `playerCard` or `playerTitle` |
+| `active_act` | `ActDto \| None` | Property. The act running right now; its `id` is the leaderboard `actId`. `None` between acts |
+
+```python
+content = await client.GET_getContent("na", "en-US")
+match = await client.GET_getMatch(match_id, "na")
+
+print(content.get_map(match.matchInfo.mapId).name)          # "Ascent"
+print(content.get_agent(match.players[0].characterId).name)  # "Jett"
+print(content.active_act.id)                                 # leaderboard actId
+```
+
 ---
 
 ## ContentItemDto
@@ -60,13 +81,13 @@ An act or episode in VALORANT.
 
 ## LocalizedNamesDto
 
-Contains the item name in all supported locales. Field names use underscores instead of hyphens.
+Contains the item name in all supported locales. Only included when `GET_getContent` is called without a locale. Field names use underscores instead of hyphens (Riot's `en-US` is `en_US`).
 
 | Field | Locale |
 |-------|--------|
 | `ar_AE` | Arabic (UAE) |
 | `de_DE` | German |
-| `en_GB` | English (UK) |
+| `en_GB` | English (UK). May be `None`, since Riot doesn't always include it |
 | `en_US` | English (US) |
 | `es_ES` | Spanish (Spain) |
 | `es_MX` | Spanish (Mexico) |
@@ -103,10 +124,12 @@ async def main():
         for character in content.characters:
             print(f"  {character.name} ({character.id})")
 
-        # Find the current active act (useful for leaderboard actId)
-        for act in content.acts:
-            if act.isActive and act.type == "act":
-                print(f"Current act: {act.name} — ID: {act.id}")
+        # The current act (its id is the leaderboard actId)
+        print(f"Current act: {content.active_act.name}")
+
+        # Turn IDs from match data into names
+        print(content.get_agent("add6443a-41bd-e414-f6ad-e58d267f4e95").name)  # Jett
+        print(content.get_map("/Game/Maps/Ascent/Ascent").name)  # Ascent
     finally:
         await client.close()
 
@@ -114,5 +137,5 @@ asyncio.run(main())
 ```
 
 <Tip>
-  Use the `id` from an active `ActDto` as the `actId` parameter for `GET_getLeaderboard`.
+  Use `content.active_act.id` as the `actId` parameter for `GET_getLeaderboard`.
 </Tip>

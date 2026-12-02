@@ -3,85 +3,72 @@ title: "Player stats"
 description: "Calculate and analyze player statistics from match data"
 ---
 
-Player statistics aren't directly available from the API. You need to fetch match history, retrieve each match's details, and aggregate the data yourself.
+Riot's API doesn't have a player stats endpoint. Instead, you fetch a player's matches and work the stats out from them. valaw does the per-match math for you with [`player_summary`](/api-reference/objects/match-objects#matchdto-helpers), which returns K/D/A, ACS, ADR, headshot percentage, first kills and the result.
+
+## One match
 
 ```python
 import valaw
 import asyncio
 
 async def main():
-    client = valaw.Client("YOUR_TOKEN", "americas")
-
-    try:
-        # Step 1: Look up player
-        account = await client.GET_getByRiotId("PlayerName", "NA1")
-        print(f"Found: {account.gameName}#{account.tagLine}")
-
-        # Step 2: Get match history
+    async with valaw.Client("YOUR_TOKEN", "americas") as client:
+        account = await client.GET_getByRiotId("PlayerName#NA1")
         matchlist = await client.GET_getMatchlist(account.puuid, "na")
-        print(f"Matches found: {len(matchlist.history)}")
+        match = await client.GET_getMatch(matchlist.history[0].matchId, "na")
+        content = await client.GET_getContent("na", "en-US")
 
-        # Step 3: Aggregate stats across recent matches
-        total_kills = total_deaths = total_assists = total_score = 0
-        wins = losses = 0
-        matches_counted = 0
+        stats = match.player_summary(account.puuid)
+        agent = content.get_agent(stats.agent_id)
+        game_map = content.get_map(match.matchInfo.mapId)
 
-        for entry in matchlist.history[:10]:
-            match = await client.GET_getMatch(entry.matchId, "na")
-
-            player = next((p for p in match.players if p.puuid == account.puuid), None)
-            if not player or not player.stats:
-                continue
-
-            total_kills += player.stats.kills
-            total_deaths += player.stats.deaths
-            total_assists += player.stats.assists
-            total_score += player.stats.score
-            matches_counted += 1
-
-            player_team = next((t for t in match.teams if t.teamId == player.teamId), None)
-            if player_team and player_team.won:
-                wins += 1
-            else:
-                losses += 1
-
-        # Step 4: Display results
-        if matches_counted > 0:
-            kda = (total_kills + total_assists) / max(total_deaths, 1)
-            win_rate = (wins / matches_counted) * 100
-            print(f"\nStats over {matches_counted} matches:")
-            print(f"  Record: {wins}W / {losses}L ({win_rate:.1f}% win rate)")
-            print(f"  Avg K/D/A: {total_kills/matches_counted:.1f}/{total_deaths/matches_counted:.1f}/{total_assists/matches_counted:.1f}")
-            print(f"  KDA: {kda:.2f}")
-            print(f"  Avg Score: {total_score/matches_counted:.0f}")
-
-    finally:
-        await client.close()
+        print(f"{'Won' if stats.won else 'Lost'} {stats.rounds_won}-{stats.rounds_lost} on {game_map.name} as {agent.name}")
+        print(f"K/D/A {stats.kills}/{stats.deaths}/{stats.assists}  (K/D {stats.kd:.2f})")
+        print(f"ACS {stats.acs:.0f}  ADR {stats.adr:.0f}  HS {stats.headshot_percentage:.1f}%")
+        print(f"First kills {stats.first_kills}, first deaths {stats.first_deaths}")
 
 asyncio.run(main())
 ```
 
-## Per-round headshot percentage
+## Across recent matches
 
-Round-level data lets you calculate headshot percentage from damage stats:
+A summary's fields are raw totals (kills, damage, rounds and so on), so you can add them up across matches and work out averages from the totals:
 
 ```python
-async def headshot_percentage(client, match_id, puuid, region):
-    match = await client.GET_getMatch(match_id, region)
+import valaw
+import asyncio
 
-    total_shots = headshots = 0
-    for round_result in match.roundResults:
-        player_round = next(
-            (ps for ps in round_result.playerStats if ps.puuid == puuid), None
+async def main():
+    async with valaw.Client("YOUR_TOKEN", "americas") as client:
+        account = await client.GET_getByRiotId("PlayerName#NA1")
+        matchlist = await client.GET_getMatchlist(account.puuid, "na")
+
+        # Fetch the last 10 matches at once. valaw spaces the requests out to fit your rate limits.
+        recent = matchlist.history[:10]
+        matches = await asyncio.gather(
+            *(client.GET_getMatch(entry.matchId, "na") for entry in recent)
         )
-        if not player_round:
-            continue
-        for dmg in player_round.damage:
-            total_shots += dmg.headshots + dmg.bodyshots + dmg.legshots
-            headshots += dmg.headshots
+        summaries = [m.player_summary(account.puuid) for m in matches]
 
-    return (headshots / total_shots * 100) if total_shots > 0 else 0.0
+        wins = sum(1 for s in summaries if s.won)
+        kills = sum(s.kills for s in summaries)
+        deaths = sum(s.deaths for s in summaries)
+        rounds = sum(s.rounds_played for s in summaries)
+        score = sum(s.score for s in summaries)
+        headshots = sum(s.headshots for s in summaries)
+        shots_hit = sum(s.shots_hit for s in summaries)
+
+        print(f"Record: {wins}W / {len(summaries) - wins}L")
+        print(f"K/D: {kills / max(deaths, 1):.2f}")
+        print(f"ACS: {score / max(rounds, 1):.0f}")
+        print(f"Headshot %: {100 * headshots / max(shots_hit, 1):.1f}")
+
+asyncio.run(main())
 ```
+
+<Note>
+  Average totals across matches rather than averaging each match's ACS. A 13-0 match has fewer rounds than a 14-12 one, so averaging per-match ACS would weight it too heavily.
+</Note>
 
 ## Filtering by queue
 
@@ -92,18 +79,14 @@ print(f"Competitive matches: {len(competitive)}")
 
 ## Error handling
 
+`player_summary` returns `None` if the player isn't in the match:
+
 ```python
 try:
     match = await client.GET_getMatch(entry.matchId, "na")
-    player = next((p for p in match.players if p.puuid == account.puuid), None)
-    if not player:
+    stats = match.player_summary(account.puuid)
+    if stats is None:
         print("Player not found in this match")
-    elif not player.stats:
-        print("Stats unavailable for this match")
 except valaw.Exceptions.RiotAPIResponseError as e:
     print(f"Failed to fetch match: {e.status_code} - {e.status_message}")
 ```
-
-<Tip>
-  When analyzing many matches, use `asyncio.gather()` with a semaphore to fetch them concurrently while staying within rate limits.
-</Tip>
