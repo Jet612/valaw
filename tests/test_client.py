@@ -109,11 +109,14 @@ async def main():
                 if content.get_agent(player.characterId) is None:
                     fail(f"ContentDto.get_agent: {player.characterId} not found")
 
-        # Check everyone together: one player can legitimately do no damage (for example in
+        # player_summary is None for players whose stats Riot left out, so skip those.
+        # Check the rest together: one player can legitimately do no damage (for example in
         # a match that ended early), but if there were kills, someone dealt damage.
-        summaries = [match.player_summary(p.puuid) for p in players]
-        if any(s is None or s.rounds_played == 0 for s in summaries):
-            fail(f"MatchDto.player_summary: missing or empty summary in {summaries}")
+        summaries = [s for p in players if (s := match.player_summary(p.puuid)) is not None]
+        if not summaries:
+            fail("MatchDto.player_summary: no player in the match had stats")
+        elif any(s.rounds_played == 0 for s in summaries):
+            fail(f"MatchDto.player_summary: summary with no rounds in {summaries}")
         elif sum(s.kills for s in summaries) and not sum(s.shots_hit for s in summaries):
             fail("MatchDto.player_summary: kills but no damage recorded")
 
