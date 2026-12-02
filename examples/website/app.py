@@ -12,10 +12,12 @@ Run it:
 
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import os
 import time
+from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, TypeVar
@@ -74,19 +76,23 @@ class RiotService:
         # This site only calls regional endpoints (content, ranked, status), so the
         # cluster used for account calls doesn't matter here.
         self.client = valaw.Client(token, "americas")
-        # Keys are (endpoint, region, ...) and regions are checked first, so this stays small.
+        # Keys are (endpoint, region, ...) and regions are checked first, so these stay small.
         self._cache: dict[tuple, tuple[float, Any]] = {}
+        self._locks: defaultdict[tuple, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def close(self) -> None:
         await self.client.close()
 
     async def _cached(self, key: tuple, ttl: float, fetch: Callable[[], Awaitable[T]]) -> T:
-        hit = self._cache.get(key)
-        if hit is not None and hit[0] > time.monotonic():
-            return hit[1]
-        value = await fetch()
-        self._cache[key] = (time.monotonic() + ttl, value)
-        return value
+        # One lock per key: visitors who arrive while a value is loading wait here and then
+        # find it cached, instead of each asking Riot for the same thing.
+        async with self._locks[key]:
+            hit = self._cache.get(key)
+            if hit is not None and hit[0] > time.monotonic():
+                return hit[1]
+            value = await fetch()
+            self._cache[key] = (time.monotonic() + ttl, value)
+            return value
 
     async def current_act(self, region: str) -> ActDto:
         content = await self._cached(

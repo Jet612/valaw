@@ -4,6 +4,7 @@ Run from the repository root:
     python -m unittest discover -s examples/website -p "test_*.py"
 """
 
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -108,6 +109,25 @@ class WebsiteTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(app, "time", SimpleNamespace(monotonic=lambda: later)):
             await self.get("/")
         self.assertEqual(self.client.GET_getLeaderboard.await_count, 2)
+
+    async def test_overlapping_requests_share_one_fetch(self):
+        calls = 0
+
+        async def fetch():
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0)  # let the other requests arrive while this one loads
+            return "value"
+
+        results = await asyncio.gather(*(self.riot._cached(("k",), 60, fetch) for _ in range(5)))
+        self.assertEqual(results, ["value"] * 5)
+        self.assertEqual(calls, 1)
+
+    async def test_failed_fetch_is_not_cached(self):
+        fetch = AsyncMock(side_effect=[RuntimeError("boom"), "value"])
+        with self.assertRaises(RuntimeError):
+            await self.riot._cached(("k",), 60, fetch)
+        self.assertEqual(await self.riot._cached(("k",), 60, fetch), "value")
 
     async def test_no_active_act(self):
         self.client.GET_getContent.return_value = SimpleNamespace(active_act=None)
