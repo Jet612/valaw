@@ -31,6 +31,7 @@ import time
 from bisect import bisect_right
 from collections import deque
 from collections.abc import Iterable, Mapping
+from itertools import islice
 
 log = logging.getLogger("valaw")
 
@@ -95,18 +96,30 @@ class _Bucket:
         self.blocked_until = 0.0
         """Monotonic time before which no request may be sent (set after a 429)."""
         self._sent: deque[float] = deque()
-        """Monotonic send times of recent requests, oldest first."""
+        """Monotonic send times of our own recent requests, oldest first."""
+        self._reported: dict[float, deque[float]] = {}
+        """Requests Riot counted that we didn't send, per window, oldest first.
+
+        Kept separately for each window: usage Riot reports for a 2 minute window may be
+        old, so it mustn't fill up the 1 second window too.
+        """
 
     def delay(self, now: float) -> float:
         """Seconds to wait before one more request fits inside every window."""
         wait = self.blocked_until - now
         for limit, window in self.limits:
             span = window + WINDOW_PADDING
-            in_window = len(self._sent) - bisect_right(self._sent, now - span)
-            if in_window >= limit:
+            reported = self._reported.get(window, deque())
+            sent_start = bisect_right(self._sent, now - span)
+            reported_start = bisect_right(reported, now - span)
+            used = (len(self._sent) - sent_start) + (len(reported) - reported_start)
+            if used >= limit:
                 # The window is full. A slot opens when the `limit`-th most recent request
-                # ages out of it.
-                oldest = self._sent[len(self._sent) - limit]
+                # in it ages out.
+                recent = sorted(
+                    [*islice(self._sent, sent_start, None), *islice(reported, reported_start, None)]
+                )
+                oldest = recent[len(recent) - limit]
                 wait = max(wait, oldest + span - now)
         return max(wait, 0.0)
 
@@ -119,23 +132,30 @@ class _Bucket:
         """Update the limits and usage from a response's headers.
 
         Riot's counts include requests we didn't make ourselves, such as requests from
-        another process using the same key. When Riot has counted more requests in a
-        window than we have, we record the difference as if it were sent now, so the
-        limiter stays on the safe side.
+        another process using the same key, or from before the program restarted. When
+        Riot has counted more requests in a window than we know about, we record the
+        difference for that window only, as if it were sent now, so the limiter stays on
+        the safe side.
         """
         if limits:
             self.limits = limits
-        for used, window in sorted(counts, key=lambda pair: pair[1]):
+        for used, window in counts:
             span = window + WINDOW_PADDING
-            seen = len(self._sent) - bisect_right(self._sent, now - span)
-            self._sent.extend([now] * max(used - seen, 0))
+            reported = self._reported.setdefault(window, deque())
+            seen = (len(self._sent) - bisect_right(self._sent, now - span)) + (
+                len(reported) - bisect_right(reported, now - span)
+            )
+            reported.extend([now] * max(used - seen, 0))
         self._forget_old(now)
 
     def _forget_old(self, now: float) -> None:
-        """Drop send times that have aged out of even the longest window."""
+        """Drop send times that have aged out of the windows they count against."""
         longest = max((window for _, window in self.limits), default=0) + WINDOW_PADDING
         while self._sent and self._sent[0] <= now - longest:
             self._sent.popleft()
+        for window, reported in self._reported.items():
+            while reported and reported[0] <= now - (window + WINDOW_PADDING):
+                reported.popleft()
 
 
 class RateLimiter:

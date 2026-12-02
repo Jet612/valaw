@@ -367,7 +367,7 @@ class Client:
                 if resp.status < 400:
                     return await verify_content(resp)
 
-                if not (limiter and resp.status == 429 and retries < self.max_retries):
+                if not (limiter and resp.status == 429):
                     raise await _response_error(resp)
 
                 # Riot says how long to wait in Retry-After. A 429 caused by Riot's own
@@ -376,7 +376,12 @@ class Client:
                 if delay is None:
                     delay = float(2**retries)
                 limit_type = resp.headers.get("X-Rate-Limit-Type")
+                # Pause other requests that share this limit, even if this request is about
+                # to give up, so they don't run into the same 429.
                 limiter.block(routing, method, delay, limit_type)
+
+                if retries >= self.max_retries:
+                    raise await _response_error(resp)
                 log.info(
                     "429 from %s on %s (%s limit), retrying in %.1fs (retry %d of %d)",
                     method,

@@ -154,11 +154,12 @@ async def lastmatch(interaction: discord.Interaction, member: discord.User | Non
     region = await bot.riot.region_for(linked.puuid)
     match = await bot.riot.last_match(linked.puuid, region)
 
-    # valaw works out the stats (K/D/A, ACS, headshot %, ...) from the match data.
+    # valaw works out the stats (K/D/A, ACS, headshot %, ...) from the match data. It
+    # returns None if Riot left the player's stats out of the match.
     summary = match.player_summary(linked.puuid)
     player = match.get_player(linked.puuid)
     if summary is None or player is None or summary.won is None:
-        raise UserFacingError("Couldn't find that player's team in their last match.")
+        raise UserFacingError("Riot didn't include stats for that player's last match.")
 
     result = "Victory" if summary.won else "Defeat"
     score = f"{summary.rounds_won}-{summary.rounds_lost}"

@@ -21,7 +21,7 @@ Returned by `GET_getMatch` and `GET_getConsoleMatch`.
 |--------|---------|-------------|
 | `get_player(puuid)` | `PlayerDto \| None` | The player with that PUUID, or `None` if they weren't in the match |
 | `get_team(team_id)` | `TeamDto \| None` | The team with that ID (`"Red"` or `"Blue"`) |
-| `player_summary(puuid)` | [`PlayerMatchSummary`](#playermatchsummary) `\| None` | A player's results and stats, worked out from the match data |
+| `player_summary(puuid)` | [`PlayerMatchSummary`](#playermatchsummary) `\| None` | A player's results and stats, worked out from the match data. `None` if the player wasn't in the match or Riot left out their stats |
 
 ```python
 match = await client.GET_getMatch(match_id, "na")

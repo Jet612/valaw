@@ -1,5 +1,6 @@
 """Tests for the helpers valaw adds to Riot's objects (lookups, summaries, rank names)."""
 
+import copy
 import unittest
 
 from dataclass_wizard import fromdict
@@ -163,6 +164,11 @@ class MatchHelperTests(unittest.TestCase):
 
     def test_summary_for_missing_player(self):
         self.assertIsNone(MATCH.player_summary("someone-else"))
+
+    def test_summary_without_stats_is_none_not_zeros(self):
+        match = copy.deepcopy(MATCH)
+        match.get_player("me").stats = None
+        self.assertIsNone(match.player_summary("me"))
 
     def test_kd_with_no_deaths_is_kills(self):
         summary = MATCH.player_summary("me")

@@ -48,7 +48,8 @@ async def main():
         matches = await asyncio.gather(
             *(client.GET_getMatch(entry.matchId, "na") for entry in recent)
         )
-        summaries = [m.player_summary(account.puuid) for m in matches]
+        # Skip matches where Riot didn't include the player's stats (summary is None).
+        summaries = [s for m in matches if (s := m.player_summary(account.puuid))]
 
         wins = sum(1 for s in summaries if s.won)
         kills = sum(s.kills for s in summaries)
@@ -79,14 +80,14 @@ print(f"Competitive matches: {len(competitive)}")
 
 ## Error handling
 
-`player_summary` returns `None` if the player isn't in the match:
+`player_summary` returns `None` if the player isn't in the match, or if Riot didn't include their stats:
 
 ```python
 try:
     match = await client.GET_getMatch(entry.matchId, "na")
     stats = match.player_summary(account.puuid)
     if stats is None:
-        print("Player not found in this match")
+        print("No stats for this player in this match")
 except valaw.Exceptions.RiotAPIResponseError as e:
     print(f"Failed to fetch match: {e.status_code} - {e.status_message}")
 ```

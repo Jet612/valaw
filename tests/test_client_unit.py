@@ -212,6 +212,23 @@ class RateLimitRetryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.retry_after, 5.0)
         self.assertEqual(raised.exception.headers["X-Rate-Limit-Type"], "application")
 
+    async def test_final_429_still_pauses_requests_sharing_the_limit(self):
+        client = Client("token", "americas", max_retries=0)
+        client.session = FakeSession(
+            FakeResponse(
+                status=429,
+                payload={},
+                headers={"Retry-After": "4", "X-Rate-Limit-Type": "application"},
+            ),
+        )
+
+        with self.assertRaises(Exceptions.RiotAPIResponseError):
+            await client._request("test.method", "https://na.api.riotgames.com/test")
+
+        # This request gave up, but the next one on the same key waits out Retry-After.
+        await client.rate_limiter.acquire("na", "other.method")
+        self.assertEqual(self.clock.sleeps, [4.0])
+
     async def test_429_raises_immediately_when_rate_limiting_is_off(self):
         client = Client("token", "americas", rate_limit=False)
         client.session = FakeSession(

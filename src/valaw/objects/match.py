@@ -260,10 +260,12 @@ class MatchDto:
         """Work out a player's results: K/D/A, ACS, ADR, headshot %, first kills and more.
 
         :param puuid: The player's PUUID.
-        :return: The summary, or None if the player didn't play in this match.
+        :return: The summary, or None if the player didn't play in this match or Riot
+            didn't include their stats. (Returning zeros instead would look like a real
+            game and drag down totals added up across matches.)
         """
         player = self.get_player(puuid)
-        if player is None:
+        if player is None or player.stats is None:
             return None
 
         team = self.get_team(player.teamId)
@@ -294,11 +296,11 @@ class MatchDto:
             won=team.won if team else None,
             rounds_won=team.roundsWon if team else 0,
             rounds_lost=max(opponent_scores, default=0),
-            rounds_played=(stats.roundsPlayed if stats else 0) or len(self.roundResults),
-            kills=stats.kills if stats else 0,
-            deaths=stats.deaths if stats else 0,
-            assists=stats.assists if stats else 0,
-            score=stats.score if stats else 0,
+            rounds_played=stats.roundsPlayed or len(self.roundResults),
+            kills=stats.kills,
+            deaths=stats.deaths,
+            assists=stats.assists,
+            score=stats.score,
             damage=damage,
             headshots=headshots,
             shots_hit=shots_hit,

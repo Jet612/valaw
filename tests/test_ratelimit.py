@@ -55,6 +55,19 @@ class BucketTests(unittest.TestCase):
         self.assertEqual(bucket.limits, [(5, 10)])
         self.assertGreater(bucket.delay(1.0), 0)
 
+    def test_old_usage_in_a_long_window_does_not_fill_a_short_one(self):
+        bucket = _Bucket()
+        bucket.record(0.0)
+
+        # Riot says 1 request this second but 80 in the last two minutes (say, from
+        # before a restart). Only the two-minute window should be affected.
+        bucket.sync([(20, 1), (100, 120)], [(1, 1), (80, 120)], now=0.0)
+        self.assertEqual(bucket.delay(0.0), 0)
+
+        # The reported usage still counts against the two-minute window.
+        bucket.sync([], [(100, 120)], now=0.0)
+        self.assertGreater(bucket.delay(0.0), 100)
+
     def test_sync_without_headers_keeps_known_limits(self):
         bucket = _Bucket([(5, 10)])
         bucket.sync([], [], now=0.0)

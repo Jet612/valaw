@@ -109,9 +109,13 @@ async def main():
                 if content.get_agent(player.characterId) is None:
                     fail(f"ContentDto.get_agent: {player.characterId} not found")
 
-        summary = match.player_summary(player_puuid)
-        if summary is None or summary.rounds_played == 0 or summary.shots_hit == 0:
-            fail(f"MatchDto.player_summary: unexpected summary {summary}")
+        # Check everyone together: one player can legitimately do no damage (for example in
+        # a match that ended early), but if there were kills, someone dealt damage.
+        summaries = [match.player_summary(p.puuid) for p in players]
+        if any(s is None or s.rounds_played == 0 for s in summaries):
+            fail(f"MatchDto.player_summary: missing or empty summary in {summaries}")
+        elif sum(s.kills for s in summaries) and not sum(s.shots_hit for s in summaries):
+            fail("MatchDto.player_summary: kills but no damage recorded")
 
         # Run calls that depend on phase 3 results concurrently
         followup_tasks = []
