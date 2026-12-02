@@ -2,7 +2,7 @@
 
 [![PyPI Version](https://img.shields.io/pypi/v/valaw?style=for-the-badge)](https://pypi.org/project/valaw/)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Jet612/valaw/test.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/Jet612/valaw/actions/workflows/test.yml)
-[![PyPI Downloads](https://img.shields.io/pypi/dm/valaw?style=for-the-badge)](https://pypi.org/project/valaw/)
+[![Downloads](https://img.shields.io/pepy/dt/valaw?style=for-the-badge)](https://pepy.tech/projects/valaw)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/valaw?style=for-the-badge)](https://pypi.org/project/valaw/)
 [![GitHub Issues](https://img.shields.io/github/issues/jet612/valaw?style=for-the-badge)](https://github.com/Jet612/valaw/issues)
 
