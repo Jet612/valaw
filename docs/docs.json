@@ -139,5 +139,10 @@
         ]
       }
     ]
+  },
+  "seo": {
+    "organization": {
+      "url": "https://valaw.madebyjet.dev"
+    }
   }
 }
